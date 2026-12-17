@@ -59,10 +59,19 @@
         .btn-whatsapp { background: #25D366; color: #fff; font-size: 0.78rem; padding: 6px 12px; border-radius: 6px; text-decoration: none; font-weight: 600; box-shadow: 0 2px 4px rgba(37,211,102,0.2); }
         .btn-whatsapp:hover { background: #1eb954; transform: translateY(-1px); }
 
-        .date-picker-container { display: flex; align-items: center; gap: 12px; background: var(--surface); padding: 12px 20px; border-radius: var(--radius-lg); margin-bottom: 24px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); width: fit-content; }
+        .date-picker-container { display: flex; align-items: center; gap: 12px; background: var(--surface); padding: 12px 20px; border-radius: var(--radius-lg); margin-bottom: 20px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); width: fit-content; }
         input[type="date"], input[type="text"], input[type="tel"], select { padding: 9px 12px; border: 1px solid var(--border-light); border-radius: var(--radius-md); font-size: 0.9rem; outline: none; transition: all 0.2s; }
         input[type="date"]:focus, input[type="text"]:focus, input[type="tel"]:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12); }
         .date-display { font-weight: 700; color: var(--text-main); font-size: 0.95rem; margin-left: 6px; }
+
+        /* Daily Summary Dashboard Bar */
+        .summary-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .stat-card { background: var(--surface); border-radius: var(--radius-lg); padding: 16px 20px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); display: flex; align-items: center; gap: 14px; transition: transform 0.2s; }
+        .stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+        .stat-icon { font-size: 1.4rem; background: var(--bg-main); width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
+        .stat-info { display: flex; flex-direction: column; }
+        .stat-value { font-size: 1.35rem; font-weight: 700; color: var(--text-main); line-height: 1.1; }
+        .stat-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; margin-top: 3px; }
 
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
         .card { background: var(--surface); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-md); border: 1px solid var(--border-light); }
@@ -122,6 +131,38 @@
         <button class="btn btn-secondary" onclick="changeDate(1)">▶</button>
         <input type="date" id="datePicker" onchange="loadSchedule()">
         <span id="dateDisplay" class="date-display"></span>
+    </div>
+
+    <!-- Daily Summary Bar -->
+    <div class="summary-bar">
+        <div class="stat-card">
+            <span class="stat-icon">📅</span>
+            <div class="stat-info">
+                <span class="stat-value" id="statBooked">0</span>
+                <span class="stat-label">Booked Appointments</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <span class="stat-icon">✅</span>
+            <div class="stat-info">
+                <span class="stat-value" id="statAvailable">0</span>
+                <span class="stat-label">Available Slots</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <span class="stat-icon">🚫</span>
+            <div class="stat-info">
+                <span class="stat-value" id="statBlocked">0</span>
+                <span class="stat-label">Blocked Hours</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <span class="stat-icon">📊</span>
+            <div class="stat-info">
+                <span class="stat-value" id="statOccupancy">0%</span>
+                <span class="stat-label">Day Occupancy</span>
+            </div>
+        </div>
     </div>
 
     <div id="holidayBannerContainer"></div>
@@ -468,6 +509,15 @@
             }
         }
 
+        function updateSummaryStats(booked, available, blocked, totalCapacity) {
+            document.getElementById('statBooked').innerText = booked;
+            document.getElementById('statAvailable').innerText = available;
+            document.getElementById('statBlocked').innerText = blocked;
+            const usableCapacity = totalCapacity - blocked;
+            const occupancy = usableCapacity > 0 ? Math.round((booked / usableCapacity) * 100) : 0;
+            document.getElementById('statOccupancy').innerText = `${occupancy}%`;
+        }
+
         function renderGrid(data, selectedDate) {
             const grid = document.getElementById('practitionerGrid');
             const holidayBanner = document.getElementById('holidayBannerContainer');
@@ -485,6 +535,11 @@
             const blocksList = Array.isArray(data.blocks) ? data.blocks : [];
             const bookingsList = Array.isArray(data.bookings) ? data.bookings : [];
 
+            let totalBooked = 0;
+            let totalAvailable = 0;
+            let totalBlocked = 0;
+            const totalCapacity = practitioners.length * timeSlots.length;
+
             practitioners.forEach(p => {
                 const card = document.createElement('div');
                 card.className = 'card';
@@ -493,11 +548,20 @@
                 timeSlots.forEach(slot => {
                     if (holidayName) {
                         slotsHtml += `<div class="slot blocked"><span class="slot-time">${slot}</span><span>🚫 Public Holiday (${holidayName})</span></div>`;
+                        totalBlocked++;
                         return;
                     }
 
                     const block = blocksList.find(b => b && b.practitioner?.toLowerCase() === p.name.toLowerCase() && cleanSlot(b.slot) === cleanSlot(slot) && (b.date === selectedDate || b.date === altDate1 || b.date === altDate2));
                     const booking = bookingsList.find(b => b && b.practitioner?.toLowerCase() === p.name.toLowerCase() && cleanSlot(b.slot) === cleanSlot(slot) && (b.date === selectedDate || b.date === altDate1 || b.date === altDate2));
+
+                    if (block) {
+                        totalBlocked++;
+                    } else if (booking) {
+                        totalBooked++;
+                    } else {
+                        totalAvailable++;
+                    }
 
                     if (query && booking && booking.name && !booking.name.toLowerCase().includes(query)) return;
 
@@ -514,6 +578,8 @@
                 card.innerHTML = `<div class="card-header"><div class="avatar">${p.name[0]}</div><div><h3 style="margin:0; font-size: 1.1rem; color: #0f172a;">${p.name}</h3><small style="color:#64748b; font-weight: 500;">${p.title}</small></div></div><div>${slotsHtml || '<p style="color:#888; text-align:center; padding: 20px 0;">No matching records found.</p>'}</div>`;
                 grid.appendChild(card);
             });
+
+            updateSummaryStats(totalBooked, totalAvailable, totalBlocked, totalCapacity);
         }
 
         function filterSchedule() { renderGrid(rawScheduleData, document.getElementById('datePicker').value); }

@@ -23,7 +23,9 @@ const BookingSchema = new mongoose.Schema({
     slot: { type: String, required: true },
     name: { type: String, required: true },
     phone: { type: String, default: '' },
-    date: { type: String, required: true }
+    date: { type: String, required: true },
+    visitType: { type: String, default: '' },
+    notes: { type: String, default: '' }
 });
 
 const BlockSchema = new mongoose.Schema({
@@ -61,15 +63,24 @@ app.get('/api/schedule', async (req, res) => {
 });
 
 app.post('/api/bookings', async (req, res) => {
-    const { practitioner, slot, name, phone, date } = req.body;
+    const { practitioner, slot, name, phone, date, visitType = '', notes = '' } = req.body;
     if (!practitioner || !slot || !name || !date) {
         return res.status(400).json({ error: 'Missing required fields' });
     }
 
     try {
-        const booking = await Booking.create({ practitioner, slot, name, phone, date });
+        const booking = await Booking.create({
+            practitioner: String(practitioner).trim(),
+            slot: String(slot).trim(),
+            name: String(name).trim(),
+            phone: String(phone || '').trim(),
+            date: String(date).trim(),
+            visitType: String(visitType || '').trim(),
+            notes: String(notes || '').trim()
+        });
         res.status(201).json(booking);
     } catch (err) {
+        console.error('Error saving booking:', err);
         res.status(500).json({ error: 'Failed to save booking' });
     }
 });

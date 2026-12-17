@@ -37,10 +37,15 @@
         .logo-icon { background: var(--primary-light); color: var(--primary); width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
         
         .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-        .search-box { position: relative; display: flex; align-items: center; }
-        .search-box input { padding: 9px 14px 9px 38px; border: 1px solid var(--border-light); border-radius: var(--radius-md); font-size: 0.9rem; outline: none; transition: all 0.2s; background: #f8fafc; }
-        .search-box input:focus { border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12); }
-        .search-icon { position: absolute; left: 12px; color: var(--text-muted); font-size: 0.9rem; pointer-events: none; }
+        .search-box { position: relative; display: flex; align-items: center; width: 260px; }
+        .search-box input { width: 100%; padding: 10px 36px 10px 40px; border: 1.5px solid var(--border-light); border-radius: 99px; font-size: 0.88rem; font-weight: 500; outline: none; transition: all 0.2s ease; background: #f8fafc; color: var(--text-main); }
+        .search-box input:hover { background: #ffffff; border-color: #cbd5e1; }
+        .search-box input:focus { background: #ffffff; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12); }
+        .search-box input::placeholder { color: #94a3b8; }
+        .search-icon { position: absolute; left: 14px; color: #94a3b8; display: flex; align-items: center; pointer-events: none; }
+        .search-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .search-clear { position: absolute; right: 12px; background: #cbd5e1; color: #ffffff; border: none; width: 18px; height: 18px; border-radius: 50%; font-size: 0.75rem; cursor: pointer; display: none; align-items: center; justify-content: center; line-height: 1; transition: background 0.15s ease; }
+        .search-clear:hover { background: #94a3b8; }
 
         .btn { padding: 9px 16px; border: none; border-radius: var(--radius-md); cursor: pointer; font-weight: 600; font-size: 0.875rem; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s; }
         .btn-primary { background: var(--primary); color: #fff; }
@@ -95,8 +100,14 @@
         </div>
         <div class="controls">
             <div class="search-box">
-                <span class="search-icon">🔍</span>
-                <input type="text" id="searchInput" placeholder="Search patient..." onkeyup="filterSchedule()">
+                <span class="search-icon">
+                    <svg viewBox="0 0 24 24">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                </span>
+                <input type="text" id="searchInput" placeholder="Search patient..." oninput="handleSearchInput(this)">
+                <button type="button" class="search-clear" id="searchClearBtn" onclick="clearSearch()" title="Clear search">✕</button>
             </div>
             <button class="btn btn-secondary" onclick="openBlockModal()">🚫 Block Time</button>
             <button class="btn btn-success" onclick="document.getElementById('csvFileInput').click()">📥 Import CSV</button>
@@ -184,9 +195,7 @@
     </div>
 
     <script>
-        const API_URL = window.location.origin.includes('onrender.com') 
-            ? `${window.location.origin}/api` 
-            : 'https://wellness-portal-api.onrender.com/api';
+        const API_URL = 'https://wellness-portal-api.onrender.com/api';
 
         const practitioners = [
             { name: 'Chido', title: 'Physiotherapist' },
@@ -226,6 +235,27 @@
                 }
             });
         });
+
+        function handleSearchInput(input) {
+            const clearBtn = document.getElementById('searchClearBtn');
+            if (clearBtn) {
+                clearBtn.style.display = input.value.trim() ? 'flex' : 'none';
+            }
+            filterSchedule();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('searchInput');
+            const clearBtn = document.getElementById('searchClearBtn');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+            if (clearBtn) {
+                clearBtn.style.display = 'none';
+            }
+            filterSchedule();
+        }
 
         async function loadPatientDirectory() {
             let localPatients = JSON.parse(localStorage.getItem('local_patient_directory') || '[]');
@@ -426,10 +456,14 @@
             document.getElementById('dateDisplay').innerText = formatDisplayDate(dateStr);
             try {
                 const res = await fetch(`${API_URL}/schedule`);
+                if (!res.ok) {
+                    console.error('Schedule load failed with status:', res.status);
+                }
                 const data = await res.json();
                 rawScheduleData = { bookings: Array.isArray(data.bookings) ? data.bookings : [], blocks: Array.isArray(data.blocks) ? data.blocks : [] };
                 renderGrid(rawScheduleData, dateStr);
             } catch (err) {
+                console.error('Error loading schedule:', err);
                 renderGrid({ bookings: [], blocks: [] }, dateStr);
             }
         }
@@ -506,11 +540,21 @@
             const name = document.getElementById('patientName').value;
             const phone = sanitizePhoneNumber(document.getElementById('patientPhone').value);
 
-            await fetch(`${API_URL}/bookings`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ practitioner, slot, name, phone, date })
-            });
+            try {
+                const res = await fetch(`${API_URL}/bookings`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ practitioner, slot, name, phone, date })
+                });
+                if (!res.ok) {
+                    const errText = await res.text();
+                    alert(`Could not save booking (${res.status}): ${errText || 'Check backend logs.'}`);
+                    return;
+                }
+            } catch (err) {
+                alert(`Network error saving booking: ${err.message}`);
+                return;
+            }
 
             closeModal('bookingModal');
             document.getElementById('bookingForm').reset();

@@ -35,19 +35,19 @@
         .header { display: flex; justify-content: space-between; align-items: center; background: var(--surface); padding: 16px 24px; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); margin-bottom: 24px; flex-wrap: wrap; gap: 16px; }
         .logo { font-size: 1.25rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 10px; letter-spacing: -0.02em; }
         .logo-icon { background: var(--primary-light); color: var(--primary); width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
-        
+
         .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
         .search-box { position: relative; display: flex; align-items: center; width: 260px; }
-        .search-box input { width: 100%; padding: 10px 36px 10px 40px; border: 1.5px solid var(--border-light); border-radius: 99px; font-size: 0.88rem; font-weight: 500; outline: none; transition: all 0.2s ease; background: #f8fafc; color: var(--text-main); }
+        .search-box input { width: 100%; padding: 10px 38px 10px 40px; border: 1.5px solid var(--border-light); border-radius: 99px; font-size: 0.9rem; font-weight: 500; outline: none; transition: all 0.2s ease; background: #f8fafc; color: var(--text-main); }
         .search-box input:hover { background: #ffffff; border-color: #cbd5e1; }
         .search-box input:focus { background: #ffffff; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12); }
         .search-box input::placeholder { color: #94a3b8; }
         .search-icon { position: absolute; left: 14px; color: #94a3b8; display: flex; align-items: center; pointer-events: none; }
         .search-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-        .search-clear { position: absolute; right: 12px; background: #cbd5e1; color: #ffffff; border: none; width: 18px; height: 18px; border-radius: 50%; font-size: 0.75rem; cursor: pointer; display: none; align-items: center; justify-content: center; line-height: 1; transition: background 0.15s ease; }
+        .search-clear { position: absolute; right: 10px; background: #cbd5e1; color: #ffffff; border: none; width: 22px; height: 22px; border-radius: 50%; font-size: 0.78rem; cursor: pointer; display: none; align-items: center; justify-content: center; line-height: 1; transition: background 0.15s ease; }
         .search-clear:hover { background: #94a3b8; }
 
-        .btn { padding: 9px 16px; border: none; border-radius: var(--radius-md); cursor: pointer; font-weight: 600; font-size: 0.875rem; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s; }
+        .btn { padding: 9px 16px; border: none; border-radius: var(--radius-md); cursor: pointer; font-weight: 600; font-size: 0.875rem; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s; }
         .btn-primary { background: var(--primary); color: #fff; }
         .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
         .btn-secondary { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
@@ -59,16 +59,22 @@
         .btn-whatsapp { background: #25D366; color: #fff; font-size: 0.78rem; padding: 6px 12px; border-radius: 6px; text-decoration: none; font-weight: 600; box-shadow: 0 2px 4px rgba(37,211,102,0.2); }
         .btn-whatsapp:hover { background: #1eb954; transform: translateY(-1px); }
 
-        .date-picker-container { display: flex; align-items: center; gap: 12px; background: var(--surface); padding: 12px 20px; border-radius: var(--radius-lg); margin-bottom: 20px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); width: fit-content; }
+        .date-picker-container { display: flex; align-items: center; gap: 10px; background: var(--surface); padding: 12px 18px; border-radius: var(--radius-lg); margin-bottom: 20px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); width: fit-content; flex-wrap: wrap; }
         input[type="date"], input[type="text"], input[type="tel"], select { padding: 9px 12px; border: 1px solid var(--border-light); border-radius: var(--radius-md); font-size: 0.9rem; outline: none; transition: all 0.2s; }
         input[type="date"]:focus, input[type="text"]:focus, input[type="tel"]:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12); }
-        .date-display { font-weight: 700; color: var(--text-main); font-size: 0.95rem; margin-left: 6px; }
+        .date-display { font-weight: 700; color: var(--text-main); font-size: 0.95rem; margin-left: 4px; }
+
+        /* Practitioner Filter Tabs */
+        .filter-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+        .tab-btn { padding: 8px 16px; border-radius: 99px; border: 1px solid var(--border-light); background: var(--surface); color: var(--text-muted); font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.15s ease; }
+        .tab-btn:hover { border-color: #cbd5e1; color: var(--text-main); }
+        .tab-btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); box-shadow: 0 2px 6px rgba(15, 118, 110, 0.2); }
 
         /* Daily Summary Dashboard Bar */
         .summary-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
         .stat-card { background: var(--surface); border-radius: var(--radius-lg); padding: 16px 20px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); display: flex; align-items: center; gap: 14px; transition: transform 0.2s; }
         .stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
-        .stat-icon { font-size: 1.4rem; background: var(--bg-main); width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
+        .stat-icon { font-size: 1.4rem; background: var(--bg-main); width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
         .stat-info { display: flex; flex-direction: column; }
         .stat-value { font-size: 1.35rem; font-weight: 700; color: var(--text-main); line-height: 1.1; }
         .stat-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; margin-top: 3px; }
@@ -77,27 +83,46 @@
         .card { background: var(--surface); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-md); border: 1px solid var(--border-light); }
         .card-header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px; }
         .avatar { width: 44px; height: 44px; border-radius: 12px; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; }
-        
-        .slot { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid var(--border-light); border-radius: var(--radius-md); margin-bottom: 10px; background: #fafafa; transition: all 0.15s; }
+
+        .slot { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid var(--border-light); border-radius: var(--radius-md); margin-bottom: 10px; background: #fafafa; transition: all 0.15s; gap: 10px; }
         .slot:hover { border-color: #cbd5e1; background: #fff; }
         .slot.booked { background: var(--booked-bg); border-color: var(--booked-border); }
         .slot.blocked { background: var(--blocked-bg); border-color: var(--blocked-border); color: var(--blocked-text); }
-        .slot-time { font-weight: 700; font-size: 0.88rem; color: #334155; }
-        .slot-actions { display: flex; gap: 8px; align-items: center; }
+        .slot-time { font-weight: 700; font-size: 0.88rem; color: #334155; flex-shrink: 0; }
+        .slot-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
         .holiday-banner { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; padding: 14px 20px; border-radius: var(--radius-lg); margin-bottom: 24px; text-align: center; font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; justify-content: center; gap: 8px; }
 
-        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(4px); align-items: center; justify-content: center; z-index: 1000; }
-        .modal-content { background: var(--surface); padding: 28px; border-radius: 20px; width: 100%; max-width: 440px; position: relative; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1); border: 1px solid var(--border-light); }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(4px); align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+        .modal-content { background: var(--surface); padding: 24px; border-radius: 20px; width: 100%; max-width: 440px; position: relative; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1); border: 1px solid var(--border-light); max-height: 92vh; overflow-y: auto; }
         .form-group { margin-bottom: 18px; position: relative; }
         .form-group label { display: block; margin-bottom: 6px; font-size: 0.85rem; font-weight: 600; color: #475569; }
         .form-group input, .form-group select { width: 100%; }
 
         .autocomplete-wrapper { position: relative; width: 100%; }
         .autocomplete-results { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid var(--border-light); border-top: none; border-radius: 0 0 var(--radius-md) var(--radius-md); max-height: 220px; overflow-y: auto; z-index: 1050; box-shadow: var(--shadow-md); display: none; }
-        .autocomplete-item { padding: 10px 14px; cursor: pointer; font-size: 0.88rem; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; transition: background 0.15s; }
+        .autocomplete-item { padding: 11px 14px; cursor: pointer; font-size: 0.9rem; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; gap: 10px; transition: background 0.15s; }
         .autocomplete-item:hover { background-color: #f1f5f9; }
-        .autocomplete-item .phone-tag { color: var(--text-muted); font-size: 0.8rem; font-weight: 500; }
+        .autocomplete-item .phone-tag { color: var(--text-muted); font-size: 0.8rem; font-weight: 500; flex-shrink: 0; }
+
+        @media (max-width: 640px) {
+            body { padding: 14px; }
+            .header { padding: 14px 16px; gap: 12px; }
+            .controls { width: 100%; gap: 8px; }
+            .search-box { width: 100%; }
+            .search-box input { font-size: 1rem; padding: 11px 42px 11px 40px; }
+            .controls .btn { flex: 1 1 auto; min-height: 40px; }
+            .date-picker-container { width: 100%; padding: 10px 14px; }
+            .date-picker-container input[type="date"] { flex: 1 1 auto; min-width: 130px; }
+            .date-display { width: 100%; margin-left: 0; margin-top: 2px; font-size: 0.9rem; }
+            .summary-bar { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+            .stat-card { padding: 12px 14px; gap: 10px; }
+            .stat-icon { width: 38px; height: 38px; font-size: 1.15rem; }
+            .stat-value { font-size: 1.2rem; }
+            .grid { grid-template-columns: 1fr; gap: 16px; }
+            .card { padding: 16px; }
+            .slot { padding: 11px 12px; flex-wrap: wrap; }
+        }
     </style>
 </head>
 <body>
@@ -115,7 +140,7 @@
                         <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                     </svg>
                 </span>
-                <input type="text" id="searchInput" placeholder="Search patient..." oninput="handleSearchInput(this)">
+                <input type="text" id="searchInput" placeholder="Search patient..." oninput="handleSearchInput(this)" onkeydown="handleSearchKeydown(event)">
                 <button type="button" class="search-clear" id="searchClearBtn" onclick="clearSearch()" title="Clear search">✕</button>
             </div>
             <button class="btn btn-secondary" onclick="openBlockModal()">🚫 Block Time</button>
@@ -131,6 +156,13 @@
         <button class="btn btn-secondary" onclick="changeDate(1)">▶</button>
         <input type="date" id="datePicker" onchange="loadSchedule()">
         <span id="dateDisplay" class="date-display"></span>
+    </div>
+
+    <div class="filter-tabs" id="practitionerTabs" role="tablist" aria-label="Filter by practitioner">
+        <button type="button" class="tab-btn active" data-practitioner="All" onclick="setPractitionerFilter('All')">All</button>
+        <button type="button" class="tab-btn" data-practitioner="Chido" onclick="setPractitionerFilter('Chido')">Chido</button>
+        <button type="button" class="tab-btn" data-practitioner="Mispar" onclick="setPractitionerFilter('Mispar')">Mispar</button>
+        <button type="button" class="tab-btn" data-practitioner="Tinotenda" onclick="setPractitionerFilter('Tinotenda')">Tinotenda</button>
     </div>
 
     <!-- Daily Summary Bar -->
@@ -244,9 +276,10 @@
             { name: 'Tinotenda', title: 'Physiotherapist' }
         ];
         const timeSlots = ['08:00 AM', '09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM', '02:00 PM', '03:00 PM'];
-        
+
         let rawScheduleData = { bookings: [], blocks: [] };
         let phonebookDirectory = [];
+        let activePractitionerFilter = 'All';
 
         const ZIM_HOLIDAYS_2026 = {
             '2026-01-01': "New Year's Day", '2026-02-21': "National Youth Day", '2026-04-03': "Good Friday",
@@ -285,6 +318,12 @@
             filterSchedule();
         }
 
+        function handleSearchKeydown(event) {
+            if (event.key === 'Escape') {
+                clearSearch();
+            }
+        }
+
         function clearSearch() {
             const input = document.getElementById('searchInput');
             const clearBtn = document.getElementById('searchClearBtn');
@@ -295,6 +334,14 @@
             if (clearBtn) {
                 clearBtn.style.display = 'none';
             }
+            filterSchedule();
+        }
+
+        function setPractitionerFilter(name) {
+            activePractitionerFilter = name;
+            document.querySelectorAll('#practitionerTabs .tab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.practitioner === name);
+            });
             filterSchedule();
         }
 
@@ -336,11 +383,11 @@
                     if (!trimmed) return;
 
                     let parts = trimmed.match(/(".*?"|[^",;]+)(?=\s*[,;]|\s*$)/g) || trimmed.split(/[,;]/);
-                    
+
                     if (parts && parts.length >= 1) {
                         let name = parts[0].replace(/^["']|["']$/g, '').trim();
                         let phone = parts[1] ? parts[1].replace(/^["']|["']$/g, '').trim() : '';
-                        
+
                         const lowerName = name.toLowerCase();
                         if (name && lowerName !== 'name' && lowerName !== 'first name' && lowerName !== 'display name') {
                             existing.push({ name, phone });
@@ -529,18 +576,22 @@
 
             const query = (document.getElementById('searchInput').value || '').toLowerCase();
             const parts = selectedDate.split('-');
-            const altDate1 = `${parts[2]}/${parts[1]}/${parts[0]}`; 
+            const altDate1 = `${parts[2]}/${parts[1]}/${parts[0]}`;
             const altDate2 = `${parseInt(parts[2])}/${parseInt(parts[1])}/${parts[0]}`;
 
             const blocksList = Array.isArray(data.blocks) ? data.blocks : [];
             const bookingsList = Array.isArray(data.bookings) ? data.bookings : [];
 
+            const visiblePractitioners = activePractitionerFilter === 'All'
+                ? practitioners
+                : practitioners.filter(p => p.name === activePractitionerFilter);
+
             let totalBooked = 0;
             let totalAvailable = 0;
             let totalBlocked = 0;
-            const totalCapacity = practitioners.length * timeSlots.length;
+            const totalCapacity = visiblePractitioners.length * timeSlots.length;
 
-            practitioners.forEach(p => {
+            visiblePractitioners.forEach(p => {
                 const card = document.createElement('div');
                 card.className = 'card';
                 let slotsHtml = '';

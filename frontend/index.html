@@ -79,6 +79,45 @@
         .stat-value { font-size: 1.35rem; font-weight: 700; color: var(--text-main); line-height: 1.1; }
         .stat-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; margin-top: 3px; }
 
+        /* Loading & Cold-Start Banner */
+        .loading-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+            background: #f0fdfa;
+            color: #0f766e;
+            border: 1px solid #99f6e4;
+            padding: 13px 18px;
+            border-radius: var(--radius-lg);
+            margin-bottom: 20px;
+            font-weight: 600;
+            font-size: 0.92rem;
+            box-shadow: var(--shadow-sm);
+        }
+        .loading-banner.waking {
+            background: #fffbeb;
+            color: #92400e;
+            border-color: #fde68a;
+        }
+        .loading-banner.error {
+            background: #fff1f2;
+            color: #9f1239;
+            border-color: #fecdd3;
+        }
+        .loading-left { display: flex; align-items: center; gap: 10px; }
+        .spinner {
+            width: 18px;
+            height: 18px;
+            border: 2.5px solid currentColor;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            flex-shrink: 0;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
         .card { background: var(--surface); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-md); border: 1px solid var(--border-light); }
         .card-header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px; }
@@ -140,6 +179,7 @@
             .filter-tabs,
             .slot-actions,
             .modal,
+            #loadingBannerContainer,
             .no-print { display: none !important; }
             .header { box-shadow: none; border: none; border-bottom: 2px solid #0f766e; border-radius: 0; padding: 0 0 10px 0; margin-bottom: 12px; }
             .date-picker-container { box-shadow: none; border: none; padding: 0; margin-bottom: 14px; width: 100%; }
@@ -228,6 +268,7 @@
         </div>
     </div>
 
+    <div id="loadingBannerContainer" aria-live="polite"></div>
     <div id="holidayBannerContainer"></div>
     <div class="grid" id="practitionerGrid"></div>
 
@@ -329,7 +370,7 @@
     </div>
 
     <script>
-       const API_URL = 'https://wellness-portal-backend.onrender.com/api';
+        const API_URL = 'https://wellness-portal-backend.onrender.com/api';
 
         const practitioners = [
             { name: 'Chido', title: 'Physiotherapist' },
@@ -355,6 +396,8 @@
         let rawScheduleData = { bookings: [], blocks: [] };
         let phonebookDirectory = [];
         let activePractitionerFilter = 'All';
+        let loadingWakeTimer = null;
+        let scheduleRequestSeq = 0;
 
         const ZIM_HOLIDAYS_2026 = {
             '2026-01-01': "New Year's Day", '2026-02-21': "National Youth Day", '2026-04-03': "Good Friday",
@@ -384,6 +427,46 @@
                 }
             });
         });
+
+        function setLoadingBanner(state, message = '') {
+            const container = document.getElementById('loadingBannerContainer');
+            if (!container) return;
+
+            if (!state) {
+                container.innerHTML = '';
+                return;
+            }
+
+            if (state === 'loading') {
+                container.innerHTML = `
+                    <div class="loading-banner">
+                        <div class="loading-left">
+                            <span class="spinner" aria-hidden="true"></span>
+                            <span>${message || 'Loading schedule from server...'}</span>
+                        </div>
+                    </div>
+                `;
+            } else if (state === 'waking') {
+                container.innerHTML = `
+                    <div class="loading-banner waking">
+                        <div class="loading-left">
+                            <span class="spinner" aria-hidden="true"></span>
+                            <span>${message || 'Render server is waking up from sleep — this can take up to 50 seconds. Please wait before re-booking.'}</span>
+                        </div>
+                        <button type="button" class="btn btn-secondary" onclick="loadSchedule()">Retry Now</button>
+                    </div>
+                `;
+            } else if (state === 'error') {
+                container.innerHTML = `
+                    <div class="loading-banner error">
+                        <div class="loading-left">
+                            <span>⚠️ ${message || 'Could not reach the schedule server.'}</span>
+                        </div>
+                        <button type="button" class="btn btn-secondary" onclick="loadSchedule()">Retry Now</button>
+                    </div>
+                `;
+            }
+        }
 
         function normalizePaymentMode(mode) {
             return VALID_PAYMENT_MODES.includes(mode) ? mode : 'Cash';
@@ -733,17 +816,39 @@
         async function loadSchedule() {
             const dateStr = document.getElementById('datePicker').value;
             document.getElementById('dateDisplay').innerText = formatDisplayDate(dateStr);
+
+            const requestId = ++scheduleRequestSeq;
+            if (loadingWakeTimer) clearTimeout(loadingWakeTimer);
+            setLoadingBanner('loading', 'Loading appointments from server...');
+
+            loadingWakeTimer = setTimeout(() => {
+                if (requestId === scheduleRequestSeq) {
+                    setLoadingBanner('waking', 'Render server is waking up from sleep — this can take up to 50 seconds. Please wait before re-booking.');
+                }
+            }, 3500);
+
             try {
-                const res = await fetch(`${API_URL}/schedule`);
+                const res = await fetch(`${API_URL}/schedule`, { cache: 'no-store' });
                 if (!res.ok) {
-                    console.error('Schedule load failed with status:', res.status);
+                    throw new Error(`HTTP ${res.status}`);
                 }
                 const data = await res.json();
-                rawScheduleData = { bookings: Array.isArray(data.bookings) ? data.bookings : [], blocks: Array.isArray(data.blocks) ? data.blocks : [] };
+                if (requestId !== scheduleRequestSeq) return;
+
+                clearTimeout(loadingWakeTimer);
+                setLoadingBanner(null);
+
+                rawScheduleData = {
+                    bookings: Array.isArray(data.bookings) ? data.bookings : [],
+                    blocks: Array.isArray(data.blocks) ? data.blocks : []
+                };
                 renderGrid(rawScheduleData, dateStr);
             } catch (err) {
+                if (requestId !== scheduleRequestSeq) return;
+                clearTimeout(loadingWakeTimer);
                 console.error('Error loading schedule:', err);
-                renderGrid({ bookings: [], blocks: [] }, dateStr);
+                setLoadingBanner('error', 'Server is still waking up or unreachable. Bookings shown may be empty until Retry succeeds.');
+                renderGrid(rawScheduleData, dateStr);
             }
         }
 

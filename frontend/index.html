@@ -126,6 +126,28 @@
             .card { padding: 16px; }
             .slot { padding: 11px 12px; flex-wrap: wrap; }
         }
+
+        @media print {
+            @page { size: portrait; margin: 12mm; }
+            body { background: #ffffff; padding: 0; color: #0f172a; }
+            .controls,
+            .date-picker-container button,
+            .date-picker-container input[type="date"],
+            .filter-tabs,
+            .slot-actions,
+            .modal,
+            .no-print { display: none !important; }
+            .header { box-shadow: none; border: none; border-bottom: 2px solid #0f766e; border-radius: 0; padding: 0 0 10px 0; margin-bottom: 12px; }
+            .date-picker-container { box-shadow: none; border: none; padding: 0; margin-bottom: 14px; width: 100%; }
+            .date-display { font-size: 1.05rem; color: #0f172a; }
+            .summary-bar { grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+            .stat-card, .card { box-shadow: none; border: 1px solid #cbd5e1; break-inside: avoid; }
+            .grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+            .card { padding: 12px; }
+            .slot { padding: 8px 10px; margin-bottom: 6px; break-inside: avoid; }
+            .slot.booked { background: #f8fafc; border-color: #94a3b8; }
+            .slot.blocked { background: #f1f5f9; border-color: #cbd5e1; color: #334155; }
+        }
     </style>
 </head>
 <body>
@@ -146,17 +168,19 @@
                 <input type="text" id="searchInput" placeholder="Search patient..." oninput="handleSearchInput(this)" onkeydown="handleSearchKeydown(event)">
                 <button type="button" class="search-clear" id="searchClearBtn" onclick="clearSearch()" title="Clear search">✕</button>
             </div>
-            <button class="btn btn-secondary" onclick="openBlockModal()">🚫 Block Time</button>
-            <button class="btn btn-success" onclick="document.getElementById('csvFileInput').click()">📥 Import CSV</button>
+            <button type="button" class="btn btn-secondary" onclick="printDailySchedule()" title="Print daily reception log">🖨️ Print Schedule</button>
+            <button type="button" class="btn btn-primary" onclick="exportBookingsCSV()" title="Download selected day's bookings as CSV">📤 Export CSV</button>
+            <button type="button" class="btn btn-secondary" onclick="openBlockModal()">🚫 Block Time</button>
+            <button type="button" class="btn btn-success" onclick="document.getElementById('csvFileInput').click()">📥 Import CSV</button>
             <input type="file" id="csvFileInput" accept=".csv" style="display:none;" onchange="handleCSVImport(event)">
-            <button class="btn btn-danger" onclick="clearLocalContacts()" title="Wipe saved local contacts">🗑️ Clear</button>
+            <button type="button" class="btn btn-danger" onclick="clearLocalContacts()" title="Wipe saved local contacts">🗑️ Clear</button>
         </div>
     </div>
 
     <div class="date-picker-container">
-        <button class="btn btn-secondary" onclick="changeDate(-1)">◀</button>
-        <button class="btn btn-secondary" onclick="setToday()">Today</button>
-        <button class="btn btn-secondary" onclick="changeDate(1)">▶</button>
+        <button type="button" class="btn btn-secondary" onclick="changeDate(-1)">◀</button>
+        <button type="button" class="btn btn-secondary" onclick="setToday()">Today</button>
+        <button type="button" class="btn btn-secondary" onclick="changeDate(1)">▶</button>
         <input type="date" id="datePicker" onchange="loadSchedule()">
         <span id="dateDisplay" class="date-display"></span>
     </div>
@@ -325,6 +349,85 @@
                 }
             });
         });
+
+        function printDailySchedule() {
+            const dateText = document.getElementById('dateDisplay')?.innerText || '';
+            const filterText = activePractitionerFilter === 'All' ? 'All Practitioners' : activePractitionerFilter;
+            const originalTitle = document.title;
+            document.title = `Wellness Centre Schedule — ${dateText} (${filterText})`;
+            window.print();
+            setTimeout(() => { document.title = originalTitle; }, 500);
+        }
+
+        function escapeCSVField(value) {
+            const str = String(value ?? '');
+            const safeStr = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+            return `"${safeStr.replace(/"/g, '""')}"`;
+        }
+
+        function getFilteredBookingsForDate(selectedDate) {
+            const query = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+            const parts = selectedDate.split('-');
+            const altDate1 = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : '';
+            const altDate2 = parts.length === 3 ? `${parseInt(parts[2], 10)}/${parseInt(parts[1], 10)}/${parts[0]}` : '';
+
+            const bookingsList = Array.isArray(rawScheduleData.bookings) ? rawScheduleData.bookings : [];
+
+            return bookingsList
+                .filter(b => b && b.practitioner && b.slot && b.date)
+                .filter(b => b.date === selectedDate || (altDate1 && b.date === altDate1) || (altDate2 && b.date === altDate2))
+                .filter(b => activePractitionerFilter === 'All' || b.practitioner.toLowerCase() === activePractitionerFilter.toLowerCase())
+                .filter(b => {
+                    if (!query) return true;
+                    const searchableText = `${b.name || ''} ${b.visitType || ''} ${b.notes || ''} ${b.phone || ''}`.toLowerCase();
+                    return searchableText.includes(query);
+                })
+                .sort((a, b) => {
+                    const pCompare = String(a.practitioner).localeCompare(String(b.practitioner));
+                    if (pCompare !== 0) return pCompare;
+                    const idxA = timeSlots.findIndex(s => cleanSlot(s) === cleanSlot(a.slot));
+                    const idxB = timeSlots.findIndex(s => cleanSlot(s) === cleanSlot(b.slot));
+                    return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
+                });
+        }
+
+        function exportBookingsCSV() {
+            const selectedDate = document.getElementById('datePicker')?.value || '';
+            if (!selectedDate) {
+                alert('Please select a date first.');
+                return;
+            }
+
+            const bookings = getFilteredBookingsForDate(selectedDate);
+            if (bookings.length === 0) {
+                alert('No bookings match the selected date and filters to export.');
+                return;
+            }
+
+            const headers = ['Date', 'Practitioner', 'Slot', 'Patient', 'Phone', 'Visit Type', 'Notes'];
+            const rows = bookings.map(b => [
+                selectedDate,
+                b.practitioner,
+                b.slot,
+                b.name || '',
+                b.phone || '',
+                b.visitType || '',
+                b.notes || ''
+            ].map(escapeCSVField).join(','));
+
+            const csvContent = '\uFEFF' + [headers.map(escapeCSVField).join(','), ...rows].join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+
+            const filterSlug = activePractitionerFilter === 'All' ? '' : `-${activePractitionerFilter.toLowerCase()}`;
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `wellness-schedule-${selectedDate}${filterSlug}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
 
         function handleSearchInput(input) {
             const clearBtn = document.getElementById('searchClearBtn');
@@ -659,7 +762,7 @@
                     if (query && booking && !searchableText.includes(query)) return;
 
                     if (block) {
-                        slotsHtml += `<div class="slot blocked"><span class="slot-time">${slot}</span><span>🚫 ${block.reason || 'Closed'}</span><button class="btn btn-secondary" style="font-size: 0.78rem; padding: 4px 8px;" onclick="deleteBlock('${p.name}', '${slot}')">Unblock</button></div>`;
+                        slotsHtml += `<div class="slot blocked"><span class="slot-time">${slot}</span><span>🚫 ${block.reason || 'Closed'}</span><button type="button" class="btn btn-secondary" style="font-size: 0.78rem; padding: 4px 8px;" onclick="deleteBlock('${p.name}', '${slot}')">Unblock</button></div>`;
                     } else if (booking) {
                         const metaParts = [booking.visitType, booking.notes].filter(Boolean);
                         const metaHtml = metaParts.length ? `<span class="slot-meta">${metaParts.join(' · ')}</span>` : '';
@@ -672,10 +775,10 @@
                             </select>
                             <a id="${waLinkId}" href="${formatWhatsAppUrl(booking.phone, booking.name, p.name, selectedDate, slot, 'confirm')}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">💬 WhatsApp</a>
                         ` : '';
-                        slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><div class="slot-patient"><span>👤 ${booking.name}</span>${metaHtml}</div><div class="slot-actions">${waControls}<button class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
+                        slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><div class="slot-patient"><span>👤 ${booking.name}</span>${metaHtml}</div><div class="slot-actions">${waControls}<button type="button" class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
                     } else {
                         if (query) return;
-                        slotsHtml += `<div class="slot"><span class="slot-time">${slot}</span><button class="btn btn-primary" style="font-size: 0.8rem; padding: 5px 12px;" onclick="openBookingModal('${p.name}', '${slot}')">+ Book</button></div>`;
+                        slotsHtml += `<div class="slot"><span class="slot-time">${slot}</span><button type="button" class="btn btn-primary" style="font-size: 0.8rem; padding: 5px 12px;" onclick="openBookingModal('${p.name}', '${slot}')">+ Book</button></div>`;
                     }
                 });
 

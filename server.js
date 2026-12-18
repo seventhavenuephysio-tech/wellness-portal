@@ -18,7 +18,20 @@ if (MONGO_URI) {
     console.warn('WARNING: MONGO_URI is missing from environment variables.');
 }
 
-const VALID_PAYMENT_MODES = ['Cash', 'Medical Aid'];
+const VALID_PAYMENT_MODES = [
+    'Cash',
+    'CIMAS USD',
+    'CIMAS ZWG',
+    'ALLIANCE USD',
+    'FLIMAS USD',
+    'FLIMAS ZWG',
+    'CELLMED USD',
+    'CELLMED ZWG',
+    'FIRST MUTUAL USD',
+    'FIRST MUTUAL ZWG',
+    'FBC',
+    'GENERATION HEALTH'
+];
 
 const BookingSchema = new mongoose.Schema({
     practitioner: { type: String, required: true },

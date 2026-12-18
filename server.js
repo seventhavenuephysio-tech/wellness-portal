@@ -18,6 +18,8 @@ if (MONGO_URI) {
     console.warn('WARNING: MONGO_URI is missing from environment variables.');
 }
 
+const VALID_PAYMENT_MODES = ['Cash', 'Medical Aid'];
+
 const BookingSchema = new mongoose.Schema({
     practitioner: { type: String, required: true },
     slot: { type: String, required: true },
@@ -25,7 +27,8 @@ const BookingSchema = new mongoose.Schema({
     phone: { type: String, default: '' },
     date: { type: String, required: true },
     visitType: { type: String, default: '' },
-    notes: { type: String, default: '' }
+    notes: { type: String, default: '' },
+    paymentMode: { type: String, enum: VALID_PAYMENT_MODES, default: 'Cash' }
 });
 
 const BlockSchema = new mongoose.Schema({
@@ -52,7 +55,15 @@ app.get('/api/schedule', async (req, res) => {
         const rawBookings = await Booking.find({});
         const rawBlocks = await Block.find({});
 
-        const bookings = rawBookings.filter(b => b && b.practitioner && b.slot && b.date);
+        const bookings = rawBookings
+            .filter(b => b && b.practitioner && b.slot && b.date)
+            .map(b => {
+                const obj = b.toObject();
+                if (!VALID_PAYMENT_MODES.includes(obj.paymentMode)) {
+                    obj.paymentMode = 'Cash';
+                }
+                return obj;
+            });
         const blocks = rawBlocks.filter(b => b && b.practitioner && b.slot && b.date);
 
         res.json({ bookings, blocks });
@@ -63,10 +74,22 @@ app.get('/api/schedule', async (req, res) => {
 });
 
 app.post('/api/bookings', async (req, res) => {
-    const { practitioner, slot, name, phone, date, visitType = '', notes = '' } = req.body;
+    const {
+        practitioner,
+        slot,
+        name,
+        phone,
+        date,
+        visitType = '',
+        notes = '',
+        paymentMode = 'Cash'
+    } = req.body;
+
     if (!practitioner || !slot || !name || !date) {
         return res.status(400).json({ error: 'Missing required fields' });
     }
+
+    const cleanMode = VALID_PAYMENT_MODES.includes(paymentMode) ? paymentMode : 'Cash';
 
     try {
         const booking = await Booking.create({
@@ -76,7 +99,8 @@ app.post('/api/bookings', async (req, res) => {
             phone: String(phone || '').trim(),
             date: String(date).trim(),
             visitType: String(visitType || '').trim(),
-            notes: String(notes || '').trim()
+            notes: String(notes || '').trim(),
+            paymentMode: cleanMode
         });
         res.status(201).json(booking);
     } catch (err) {
@@ -88,10 +112,10 @@ app.post('/api/bookings', async (req, res) => {
 app.delete('/api/bookings', async (req, res) => {
     const { practitioner, slot, date } = req.body;
     try {
-        await Booking.deleteOne({ 
-            practitioner: new RegExp(`^${practitioner}$`, 'i'), 
-            slot, 
-            date 
+        await Booking.deleteOne({
+            practitioner: new RegExp(`^${practitioner}$`, 'i'),
+            slot,
+            date
         });
         res.json({ success: true });
     } catch (err) {
@@ -116,10 +140,10 @@ app.post('/api/block', async (req, res) => {
 app.delete('/api/block', async (req, res) => {
     const { practitioner, slot, date } = req.body;
     try {
-        await Block.deleteOne({ 
-            practitioner: new RegExp(`^${practitioner}$`, 'i'), 
-            slot, 
-            date 
+        await Block.deleteOne({
+            practitioner: new RegExp(`^${practitioner}$`, 'i'),
+            slot,
+            date
         });
         res.json({ success: true });
     } catch (err) {

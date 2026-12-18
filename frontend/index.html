@@ -89,7 +89,10 @@
         .slot.booked { background: var(--booked-bg); border-color: var(--booked-border); }
         .slot.blocked { background: var(--blocked-bg); border-color: var(--blocked-border); color: var(--blocked-text); }
         .slot-time { font-weight: 700; font-size: 0.88rem; color: #334155; flex-shrink: 0; }
-        .slot-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+        .slot-patient { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .slot-meta { font-size: 0.76rem; color: var(--text-muted); font-weight: 500; }
+        .slot-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+        .wa-template-select { padding: 5px 8px; font-size: 0.76rem; border-radius: 6px; background: #ffffff; color: #1e293b; font-weight: 600; }
 
         .holiday-banner { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; padding: 14px 20px; border-radius: var(--radius-lg); margin-bottom: 24px; text-align: center; font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; justify-content: center; gap: 8px; }
 
@@ -220,6 +223,19 @@
                 <div class="form-group">
                     <label>Phone Number</label>
                     <input type="tel" id="patientPhone" placeholder="0777203606 or +263777203606">
+                </div>
+                <div class="form-group">
+                    <label>Visit Type</label>
+                    <select id="visitType">
+                        <option value="Physio Session">Physio Session</option>
+                        <option value="Initial Assessment">Initial Assessment</option>
+                        <option value="Follow-Up">Follow-Up</option>
+                        <option value="Gym / Rehab">Gym / Rehab</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Session Notes (Optional)</label>
+                    <input type="text" id="bookingNotes" placeholder="Lower back, post-op knee, cash paid...">
                 </div>
                 <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px;">
                     <button type="button" class="btn btn-secondary" onclick="closeModal('bookingModal')">Cancel</button>
@@ -533,10 +549,35 @@
             return digits;
         }
 
-        function formatWhatsAppUrl(phone, name, practitioner, date, slot) {
+        function buildWhatsAppMessage(templateType, name, practitioner, date, slot) {
+            if (templateType === 'reminder') {
+                return `Reminder: Hi ${name}, this is a reminder for your appointment at The Wellness Centre with ${practitioner} on ${date} at ${slot}. Please let us know if you need to reschedule.`;
+            }
+            if (templateType === 'followup') {
+                return `Hi ${name}, following up on your session at The Wellness Centre with ${practitioner} on ${date} at ${slot}. How are you feeling?`;
+            }
+            return `Hi ${name}, your appointment at The Wellness Centre with ${practitioner} is confirmed for ${date} at ${slot}.`;
+        }
+
+        function formatWhatsAppUrl(phone, name, practitioner, date, slot, templateType = 'confirm') {
             const cleanPhone = sanitizePhoneNumber(phone);
             if (!cleanPhone) return '#';
-            return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hi ${name}, your appointment at The Wellness Centre with ${practitioner} is confirmed for ${date} at ${slot}.`)}`;
+            const text = buildWhatsAppMessage(templateType, name, practitioner, date, slot);
+            return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
+        }
+
+        function handleWhatsAppTemplateChange(selectElem) {
+            const linkId = selectElem.dataset.linkId;
+            const linkEl = document.getElementById(linkId);
+            if (!linkEl) return;
+            linkEl.href = formatWhatsAppUrl(
+                selectElem.dataset.phone,
+                selectElem.dataset.name,
+                selectElem.dataset.practitioner,
+                selectElem.dataset.date,
+                selectElem.dataset.slot,
+                selectElem.value
+            );
         }
 
         async function loadSchedule() {
@@ -596,7 +637,7 @@
                 card.className = 'card';
                 let slotsHtml = '';
 
-                timeSlots.forEach(slot => {
+                timeSlots.forEach((slot, idx) => {
                     if (holidayName) {
                         slotsHtml += `<div class="slot blocked"><span class="slot-time">${slot}</span><span>🚫 Public Holiday (${holidayName})</span></div>`;
                         totalBlocked++;
@@ -614,12 +655,24 @@
                         totalAvailable++;
                     }
 
-                    if (query && booking && booking.name && !booking.name.toLowerCase().includes(query)) return;
+                    const searchableText = `${booking?.name || ''} ${booking?.visitType || ''} ${booking?.notes || ''}`.toLowerCase();
+                    if (query && booking && !searchableText.includes(query)) return;
 
                     if (block) {
                         slotsHtml += `<div class="slot blocked"><span class="slot-time">${slot}</span><span>🚫 ${block.reason || 'Closed'}</span><button class="btn btn-secondary" style="font-size: 0.78rem; padding: 4px 8px;" onclick="deleteBlock('${p.name}', '${slot}')">Unblock</button></div>`;
                     } else if (booking) {
-                        slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><span>👤 ${booking.name}</span><div class="slot-actions">${booking.phone ? `<a href="${formatWhatsAppUrl(booking.phone, booking.name, p.name, selectedDate, slot)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">💬 WhatsApp</a>` : ''}<button class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
+                        const metaParts = [booking.visitType, booking.notes].filter(Boolean);
+                        const metaHtml = metaParts.length ? `<span class="slot-meta">${metaParts.join(' · ')}</span>` : '';
+                        const waLinkId = `wa_${p.name}_${idx}`;
+                        const waControls = booking.phone ? `
+                            <select class="wa-template-select" data-link-id="${waLinkId}" data-phone="${booking.phone}" data-name="${booking.name}" data-practitioner="${p.name}" data-date="${selectedDate}" data-slot="${slot}" onchange="handleWhatsAppTemplateChange(this)" title="Choose WhatsApp message template">
+                                <option value="confirm">Confirm</option>
+                                <option value="reminder">24h Reminder</option>
+                                <option value="followup">Follow-Up</option>
+                            </select>
+                            <a id="${waLinkId}" href="${formatWhatsAppUrl(booking.phone, booking.name, p.name, selectedDate, slot, 'confirm')}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">💬 WhatsApp</a>
+                        ` : '';
+                        slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><div class="slot-patient"><span>👤 ${booking.name}</span>${metaHtml}</div><div class="slot-actions">${waControls}<button class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
                     } else {
                         if (query) return;
                         slotsHtml += `<div class="slot"><span class="slot-time">${slot}</span><button class="btn btn-primary" style="font-size: 0.8rem; padding: 5px 12px;" onclick="openBookingModal('${p.name}', '${slot}')">+ Book</button></div>`;
@@ -656,12 +709,14 @@
             const slot = document.getElementById('bookSlot').value;
             const name = document.getElementById('patientName').value;
             const phone = sanitizePhoneNumber(document.getElementById('patientPhone').value);
+            const visitType = document.getElementById('visitType')?.value || '';
+            const notes = (document.getElementById('bookingNotes')?.value || '').trim();
 
             try {
                 const res = await fetch(`${API_URL}/bookings`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ practitioner, slot, name, phone, date })
+                    body: JSON.stringify({ practitioner, slot, name, phone, date, visitType, notes })
                 });
                 if (!res.ok) {
                     const errText = await res.text();

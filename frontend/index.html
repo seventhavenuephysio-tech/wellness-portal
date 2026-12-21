@@ -1,168 +1,69 @@
-async function loadSchedule() {
-    const picker = document.getElementById('datePicker');
-    let dateStr = picker?.value || '';
-    if (!dateStr) {
-        const today = new Date();
-        dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-        if (picker) picker.value = dateStr;
-    }
-
-    const displayEl = document.getElementById('dateDisplay');
-    if (displayEl) displayEl.innerText = formatDisplayDate(dateStr);
-
-    const requestId = ++scheduleRequestSeq;
-    if (loadingWakeTimer) clearTimeout(loadingWakeTimer);
-    setLoadingBanner('loading', 'Loading appointments from server...');
-
-    loadingWakeTimer = setTimeout(() => {
-        if (requestId === scheduleRequestSeq) {
-            setLoadingBanner('waking', 'Render server is waking up from sleep — this can take up to 50 seconds. Please wait before re-booking.');
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Wellness Centre — Appointment Portal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-main: #f8fafc;
+            --surface: #ffffff;
+            --primary: #0f766e;
+            --primary-hover: #0d9488;
+            --primary-light: #ccfbf1;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border-light: #e2e8f0;
+            --booked-bg: #f0fdf4;
+            --booked-border: #bbf7d0;
+            --booked-text: #166534;
+            --blocked-bg: #fff1f2;
+            --blocked-border: #fecdd3;
+            --blocked-text: #9f1239;
+            --radius-lg: 16px;
+            --radius-md: 10px;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.05);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.05);
         }
-    }, 3500);
 
-    try {
-        const res = await fetch(`${API_URL}/schedule`, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (requestId !== scheduleRequestSeq) return;
+        * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', -apple-system, sans-serif; margin: 0; padding: 0; }
+        body { background: var(--bg-main); color: var(--text-main); padding: 24px; min-height: 100vh; }
 
-        clearTimeout(loadingWakeTimer);
-        setLoadingBanner(null);
+        .header { display: flex; justify-content: space-between; align-items: center; background: var(--surface); padding: 16px 24px; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); margin-bottom: 24px; flex-wrap: wrap; gap: 16px; }
+        .logo { font-size: 1.25rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 10px; letter-spacing: -0.02em; }
+        .logo-icon { background: var(--primary-light); color: var(--primary); width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
 
-        const bookings = Array.isArray(data) ? data : (Array.isArray(data?.bookings) ? data.bookings : []);
-        const blocks = Array.isArray(data?.blocks) ? data.blocks : [];
+        .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        .search-box { position: relative; display: flex; align-items: center; width: 260px; }
+        .search-box input { width: 100%; padding: 10px 38px 10px 40px; border: 1.5px solid var(--border-light); border-radius: 99px; font-size: 0.9rem; font-weight: 500; outline: none; transition: all 0.2s ease; background: #f8fafc; color: var(--text-main); }
+        .search-box input:hover { background: #ffffff; border-color: #cbd5e1; }
+        .search-box input:focus { background: #ffffff; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12); }
+        .search-box input::placeholder { color: #94a3b8; }
+        .search-icon { position: absolute; left: 14px; color: #94a3b8; display: flex; align-items: center; pointer-events: none; }
+        .search-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .search-clear { position: absolute; right: 10px; background: #cbd5e1; color: #ffffff; border: none; width: 22px; height: 22px; border-radius: 50%; font-size: 0.78rem; cursor: pointer; display: none; align-items: center; justify-content: center; line-height: 1; transition: background 0.15s ease; }
+        .search-clear:hover { background: #94a3b8; }
 
-        rawScheduleData = { bookings, blocks };
-        renderGrid(rawScheduleData, dateStr);
-    } catch (err) {
-        if (requestId !== scheduleRequestSeq) return;
-        clearTimeout(loadingWakeTimer);
-        console.error('Error loading schedule:', err);
-        setLoadingBanner('error', `Server unreachable (${err.message}). Showing cached/empty schedule until Retry succeeds.`);
-        renderGrid(rawScheduleData, dateStr);
-    }
-}
+        .btn { padding: 9px 16px; border: none; border-radius: var(--radius-md); cursor: pointer; font-weight: 600; font-size: 0.875rem; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s; }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
+        .btn-secondary { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+        .btn-secondary:hover { background: #e2e8f0; }
+        .btn-success { background: #10b981; color: #fff; }
+        .btn-success:hover { background: #059669; }
+        .btn-danger { background: #ef4444; color: #fff; }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-whatsapp { background: #25D366; color: #fff; font-size: 0.78rem; padding: 6px 12px; border-radius: 6px; text-decoration: none; font-weight: 600; box-shadow: 0 2px 4px rgba(37,211,102,0.2); }
+        .btn-whatsapp:hover { background: #1eb954; transform: translateY(-1px); }
 
-function renderGrid(data, selectedDate) {
-    const grid = document.getElementById('practitionerGrid');
-    const holidayBanner = document.getElementById('holidayBannerContainer');
-    if (!grid) return;
+        .date-picker-container { display: flex; align-items: center; gap: 10px; background: var(--surface); padding: 12px 18px; border-radius: var(--radius-lg); margin-bottom: 20px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); width: fit-content; flex-wrap: wrap; }
+        input[type="date"], input[type="text"], input[type="tel"], select { padding: 9px 12px; border: 1px solid var(--border-light); border-radius: var(--radius-md); font-size: 0.9rem; outline: none; transition: all 0.2s; }
+        input[type="date"]:focus, input[type="text"]:focus, input[type="tel"]:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12); }
+        .date-display { font-weight: 700; color: var(--text-main); font-size: 0.95rem; margin-left: 4px; }
 
-    grid.innerHTML = '';
-    if (holidayBanner) holidayBanner.innerHTML = '';
-
-    const safeDate = selectedDate || document.getElementById('datePicker')?.value || '';
-    const holidayName = ZIM_HOLIDAYS_2026[safeDate];
-    if (holidayName && holidayBanner) {
-        holidayBanner.innerHTML = `<div class="holiday-banner">🌴 Public Holiday: ${holidayName} (Centre Closed)</div>`;
-    }
-
-    const query = (document.getElementById('searchInput')?.value || '').toLowerCase();
-    const parts = safeDate ? safeDate.split('-') : [];
-    const altDate1 = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : '';
-    const altDate2 = parts.length === 3 ? `${parseInt(parts[2], 10)}/${parseInt(parts[1], 10)}/${parts[0]}` : '';
-
-    const dateMatches = (d) => d && (d === safeDate || (altDate1 && d === altDate1) || (altDate2 && d === altDate2));
-
-    const blocksList = Array.isArray(data?.blocks) ? data.blocks : [];
-    const bookingsList = Array.isArray(data?.bookings) ? data.bookings : [];
-
-    const visiblePractitioners = activePractitionerFilter === 'All'
-        ? practitioners
-        : practitioners.filter(p => p.name === activePractitionerFilter);
-
-    const dayBookingsForLowBed = bookingsList.filter(b =>
-        b && b.practitioner && b.slot && dateMatches(b.date) &&
-        (activePractitionerFilter === 'All' || String(b.practitioner).toLowerCase() === activePractitionerFilter.toLowerCase())
-    );
-    renderLowBedSection(dayBookingsForLowBed, safeDate);
-
-    let totalBooked = 0;
-    let totalAvailable = 0;
-    let totalBlocked = 0;
-    const totalCapacity = visiblePractitioners.length * timeSlots.length;
-
-    visiblePractitioners.forEach(p => {
-        const card = document.createElement('div');
-        card.className = 'card';
-        let slotsHtml = '';
-
-        timeSlots.forEach((slot, idx) => {
-            if (holidayName) {
-                slotsHtml += `<div class="slot blocked"><span class="slot-time">${slot}</span><span>🚫 Public Holiday (${holidayName})</span></div>`;
-                totalBlocked++;
-                return;
-            }
-
-            const block = blocksList.find(b =>
-                b && b.practitioner?.toLowerCase() === p.name.toLowerCase() &&
-                cleanSlot(b.slot) === cleanSlot(slot) && dateMatches(b.date)
-            );
-            const rawBooking = bookingsList.find(b =>
-                b && b.practitioner?.toLowerCase() === p.name.toLowerCase() &&
-                cleanSlot(b.slot) === cleanSlot(slot) && dateMatches(b.date)
-            );
-
-            if (block) totalBlocked++;
-            else if (rawBooking) totalBooked++;
-            else totalAvailable++;
-
-            const booking = rawBooking ? applyBookingOverrides(rawBooking, safeDate) : null;
-            const paymentMode = normalizePaymentMode(booking?.paymentMode);
-            const lowBed = booking ? isLowBedBooking(booking, safeDate, p.name, slot) : false;
-            const lowBedText = lowBed ? 'low bed' : '';
-            const searchableText = `${booking?.name || ''} ${booking?.visitType || ''} ${booking?.notes || ''} ${paymentMode} ${lowBedText}`.toLowerCase();
-            if (query && booking && !searchableText.includes(query)) return;
-
-            if (block) {
-                slotsHtml += `<div class="slot blocked"><span class="slot-time">${slot}</span><span>🚫 ${block.reason || 'Closed'}</span><button type="button" class="btn btn-secondary" style="font-size: 0.78rem; padding: 4px 8px;" onclick="deleteBlock('${p.name}', '${slot}')">Unblock</button></div>`;
-            } else if (booking) {
-                const metaParts = [booking.visitType, booking.notes].filter(Boolean);
-                const metaHtml = metaParts.length ? `<span class="slot-meta">${metaParts.join(' · ')}</span>` : '';
-                const lowBedBadgeHtml = lowBed ? `<span class="low-bed-badge">🛏️ Low Bed</span>` : '';
-                const waLinkId = `wa_${p.name}_${idx}`;
-                const waControls = booking.phone ? `
-                    <select class="wa-template-select" data-link-id="${waLinkId}" data-phone="${booking.phone}" data-name="${booking.name}" data-practitioner="${p.name}" data-date="${safeDate}" data-slot="${slot}" onchange="handleWhatsAppTemplateChange(this)" title="Choose WhatsApp message template">
-                        <option value="confirm">Confirm</option>
-                        <option value="reminder">24h Reminder</option>
-                        <option value="followup">Follow-Up</option>
-                    </select>
-                    <a id="${waLinkId}" href="${formatWhatsAppUrl(booking.phone, booking.name, p.name, safeDate, slot, 'confirm')}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">💬 WhatsApp</a>
-                ` : '';
-
-                // Safe base64 JSON payload avoids quote/apostrophe breakage in onclick=""
-                const payloadObj = {
-                    _id: booking._id || '',
-                    practitioner: p.name,
-                    slot,
-                    name: booking.name || '',
-                    phone: booking.phone || '',
-                    visitType: booking.visitType || 'Physio Session',
-                    paymentMode,
-                    notes: booking.notes || '',
-                    lowBed
-                };
-                const encodedPayload = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
-
-                slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><div class="slot-patient"><div class="slot-patient-row"><span>👤 ${booking.name}</span>${getPaymentBadgeHtml(paymentMode)}${lowBedBadgeHtml}</div>${metaHtml}</div><div class="slot-actions">${waControls}<button type="button" class="btn btn-secondary" style="font-size: 0.78rem; padding: 4px 8px;" onclick="openEditBookingEncoded('${encodedPayload}')">Edit</button><button type="button" class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
-            } else {
-                if (query) return;
-                slotsHtml += `<div class="slot"><span class="slot-time">${slot}</span><button type="button" class="btn btn-primary" style="font-size: 0.8rem; padding: 5px 12px;" onclick="openBookingModal('${p.name}', '${slot}')">+ Book</button></div>`;
-            }
-        });
-
-        card.innerHTML = `<div class="card-header"><div class="avatar">${p.name[0]}</div><div><h3 style="margin:0; font-size: 1.1rem; color: #0f172a;">${p.name}</h3><small style="color:#64748b; font-weight: 500;">${p.title}</small></div></div><div>${slotsHtml || '<p style="color:#888; text-align:center; padding: 20px 0;">No matching records found.</p>'}</div>`;
-        grid.appendChild(card);
-    });
-
-    updateSummaryStats(totalBooked, totalAvailable, totalBlocked, totalCapacity);
-}
-
-function openEditBookingEncoded(encodedPayload) {
-    try {
-        const booking = JSON.parse(decodeURIComponent(escape(atob(encodedPayload))));
-        openEditBookingModal(booking);
-    } catch (err) {
-        console.error('Failed to open booking editor:', err);
-    }
-}
+        /* Practitioner Filter Tabs */
+        .filter-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+        .tab-btn { padding: 8px 16px; border-radius: 99px; border: 1px solid var(--

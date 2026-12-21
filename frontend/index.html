@@ -118,6 +118,67 @@
         }
         @keyframes spin { to { transform: rotate(360deg); } }
 
+        /* Low Bed Patients Section */
+        .low-bed-section {
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-radius: var(--radius-lg);
+            padding: 16px 20px;
+            margin-bottom: 24px;
+            box-shadow: var(--shadow-sm);
+            display: none;
+        }
+        .low-bed-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+        .low-bed-title {
+            font-size: 0.98rem;
+            font-weight: 700;
+            color: #92400e;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .low-bed-count {
+            background: #fde68a;
+            color: #78350f;
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 2px 9px;
+            border-radius: 99px;
+        }
+        .low-bed-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 10px;
+        }
+        .low-bed-item {
+            background: #ffffff;
+            border: 1px solid #fcd34d;
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+        .low-bed-item-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+        .low-bed-badge {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fcd34d;
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 99px;
+            white-space: nowrap;
+        }
+
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
         .card { background: var(--surface); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-md); border: 1px solid var(--border-light); }
         .card-header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px; }
@@ -178,6 +239,7 @@
             .date-picker-container input[type="date"],
             .filter-tabs,
             .slot-actions,
+            .low-bed-item button,
             .modal,
             #loadingBannerContainer,
             .no-print { display: none !important; }
@@ -185,6 +247,7 @@
             .date-picker-container { box-shadow: none; border: none; padding: 0; margin-bottom: 14px; width: 100%; }
             .date-display { font-size: 1.05rem; color: #0f172a; }
             .summary-bar { grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+            .low-bed-section { box-shadow: none; break-inside: avoid; }
             .stat-card, .card { box-shadow: none; border: 1px solid #cbd5e1; break-inside: avoid; }
             .grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
             .card { padding: 12px; }
@@ -270,6 +333,18 @@
 
     <div id="loadingBannerContainer" aria-live="polite"></div>
     <div id="holidayBannerContainer"></div>
+
+    <!-- Dedicated Low Bed Patients Section -->
+    <section class="low-bed-section" id="lowBedSection" aria-label="Low bed patients">
+        <div class="low-bed-header">
+            <div class="low-bed-title">
+                <span>🛏️ Low Bed Patients</span>
+                <span class="low-bed-count" id="lowBedCount">0</span>
+            </div>
+        </div>
+        <div class="low-bed-list" id="lowBedList"></div>
+    </section>
+
     <div class="grid" id="practitionerGrid"></div>
 
     <!-- Booking Modal -->
@@ -323,6 +398,12 @@
                     <label>Session Notes (Optional)</label>
                     <input type="text" id="bookingNotes" placeholder="Lower back, post-op knee, receipt #...">
                 </div>
+                <div class="form-group" style="margin-bottom: 10px;">
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: #0f172a; font-weight: 600;">
+                        <input type="checkbox" id="lowBedFlag" style="width: auto; transform: scale(1.15);">
+                        <span>🛏️ Uses low bed (flag for physio)</span>
+                    </label>
+                </div>
                 <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px;">
                     <button type="button" class="btn btn-secondary" onclick="closeModal('bookingModal')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Booking</button>
@@ -371,6 +452,7 @@
 
     <script>
         const API_URL = 'https://wellness-portal-backend.onrender.com/api';
+        const LOW_BED_STORAGE_KEY = 'wellness_low_bed_flags_v1';
 
         const practitioners = [
             { name: 'Chido', title: 'Physiotherapist' },
@@ -427,6 +509,82 @@
                 }
             });
         });
+
+        function getLowBedMap() {
+            try { return JSON.parse(localStorage.getItem(LOW_BED_STORAGE_KEY) || '{}'); }
+            catch { return {}; }
+        }
+
+        function getBookingLowBedKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot) {
+            if (booking && booking._id) return `id:${booking._id}`;
+            const d = booking?.date || fallbackDate || '';
+            const p = (booking?.practitioner || fallbackPractitioner || '').toLowerCase();
+            const s = cleanSlot(booking?.slot || fallbackSlot || '');
+            return `slot:${d}|${p}|${s}`;
+        }
+
+        function isLowBedBooking(booking, fallbackDate, fallbackPractitioner, fallbackSlot) {
+            if (booking && typeof booking.lowBed === 'boolean') return booking.lowBed;
+            const map = getLowBedMap();
+            const idKey = booking?._id ? `id:${booking._id}` : '';
+            const slotKey = getBookingLowBedKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot);
+            return Boolean((idKey && map[idKey]) || map[slotKey]);
+        }
+
+        function setLowBedBooking(booking, enabled, fallbackDate, fallbackPractitioner, fallbackSlot) {
+            const map = getLowBedMap();
+            const slotKey = getBookingLowBedKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot);
+            const idKey = booking?._id ? `id:${booking._id}` : '';
+            if (enabled) {
+                map[slotKey] = true;
+                if (idKey) map[idKey] = true;
+            } else {
+                delete map[slotKey];
+                if (idKey) delete map[idKey];
+            }
+            localStorage.setItem(LOW_BED_STORAGE_KEY, JSON.stringify(map));
+        }
+
+        function toggleLowBed(id, practitioner, slot, nextState) {
+            const date = document.getElementById('datePicker')?.value || '';
+            const booking = (rawScheduleData.bookings || []).find(b =>
+                (id && b._id === id) ||
+                (b.date === date && b.practitioner === practitioner && cleanSlot(b.slot) === cleanSlot(slot))
+            );
+            setLowBedBooking(booking || { _id: id, date, practitioner, slot }, nextState, date, practitioner, slot);
+            renderGrid(rawScheduleData, date);
+        }
+
+        function renderLowBedSection(bookings, selectedDate) {
+            const section = document.getElementById('lowBedSection');
+            const list = document.getElementById('lowBedList');
+            const countEl = document.getElementById('lowBedCount');
+            if (!section || !list || !countEl) return;
+
+            const flagged = bookings.filter(b => isLowBedBooking(b, selectedDate, b.practitioner, b.slot));
+            countEl.innerText = flagged.length;
+
+            if (flagged.length === 0) {
+                section.style.display = 'none';
+                list.innerHTML = '';
+                return;
+            }
+
+            section.style.display = 'block';
+            list.innerHTML = flagged.map(b => {
+                const mode = normalizePaymentMode(b.paymentMode);
+                const notes = b.notes ? ` · ${b.notes}` : '';
+                return `
+                    <div class="low-bed-item">
+                        <div>
+                            <div><strong>${b.name || 'Unnamed'}</strong> ${getPaymentBadgeHtml(mode)}</div>
+                            <div class="low-bed-item-meta">${b.practitioner} · ${b.slot}${notes}</div>
+                        </div>
+                        <button type="button" class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 8px;" onclick="toggleLowBed('${b._id || ''}', '${b.practitioner}', '${b.slot}', false)">Remove</button>
+                    </div>
+                `;
+            }).join('');
+        }
 
         function setLoadingBanner(state, message = '') {
             const container = document.getElementById('loadingBannerContainer');
@@ -508,7 +666,8 @@
                 .filter(b => {
                     if (!query) return true;
                     const mode = normalizePaymentMode(b.paymentMode);
-                    const searchableText = `${b.name || ''} ${b.visitType || ''} ${b.notes || ''} ${b.phone || ''} ${mode}`.toLowerCase();
+                    const lowBedText = isLowBedBooking(b, selectedDate, b.practitioner, b.slot) ? 'low bed' : '';
+                    const searchableText = `${b.name || ''} ${b.visitType || ''} ${b.notes || ''} ${b.phone || ''} ${mode} ${lowBedText}`.toLowerCase();
                     return searchableText.includes(query);
                 })
                 .sort((a, b) => {
@@ -533,7 +692,7 @@
                 return;
             }
 
-            const headers = ['Date', 'Practitioner', 'Slot', 'Patient', 'Phone', 'Visit Type', 'Mode of Payment', 'Notes'];
+            const headers = ['Date', 'Practitioner', 'Slot', 'Patient', 'Phone', 'Visit Type', 'Mode of Payment', 'Low Bed', 'Notes'];
             const rows = bookings.map(b => [
                 selectedDate,
                 b.practitioner,
@@ -542,6 +701,7 @@
                 b.phone || '',
                 b.visitType || '',
                 normalizePaymentMode(b.paymentMode),
+                isLowBedBooking(b, selectedDate, b.practitioner, b.slot) ? 'Yes' : 'No',
                 b.notes || ''
             ].map(escapeCSVField).join(','));
 
@@ -882,6 +1042,15 @@
                 ? practitioners
                 : practitioners.filter(p => p.name === activePractitionerFilter);
 
+            const dayBookingsForLowBed = bookingsList.filter(b =>
+                b &&
+                b.practitioner &&
+                b.slot &&
+                (b.date === selectedDate || b.date === altDate1 || b.date === altDate2) &&
+                (activePractitionerFilter === 'All' || b.practitioner.toLowerCase() === activePractitionerFilter.toLowerCase())
+            );
+            renderLowBedSection(dayBookingsForLowBed, selectedDate);
+
             let totalBooked = 0;
             let totalAvailable = 0;
             let totalBlocked = 0;
@@ -911,7 +1080,9 @@
                     }
 
                     const paymentMode = normalizePaymentMode(booking?.paymentMode);
-                    const searchableText = `${booking?.name || ''} ${booking?.visitType || ''} ${booking?.notes || ''} ${paymentMode}`.toLowerCase();
+                    const lowBed = booking ? isLowBedBooking(booking, selectedDate, p.name, slot) : false;
+                    const lowBedText = lowBed ? 'low bed' : '';
+                    const searchableText = `${booking?.name || ''} ${booking?.visitType || ''} ${booking?.notes || ''} ${paymentMode} ${lowBedText}`.toLowerCase();
                     if (query && booking && !searchableText.includes(query)) return;
 
                     if (block) {
@@ -919,6 +1090,7 @@
                     } else if (booking) {
                         const metaParts = [booking.visitType, booking.notes].filter(Boolean);
                         const metaHtml = metaParts.length ? `<span class="slot-meta">${metaParts.join(' · ')}</span>` : '';
+                        const lowBedBadgeHtml = lowBed ? `<span class="low-bed-badge">🛏️ Low Bed</span>` : '';
                         const waLinkId = `wa_${p.name}_${idx}`;
                         const waControls = booking.phone ? `
                             <select class="wa-template-select" data-link-id="${waLinkId}" data-phone="${booking.phone}" data-name="${booking.name}" data-practitioner="${p.name}" data-date="${selectedDate}" data-slot="${slot}" onchange="handleWhatsAppTemplateChange(this)" title="Choose WhatsApp message template">
@@ -928,7 +1100,7 @@
                             </select>
                             <a id="${waLinkId}" href="${formatWhatsAppUrl(booking.phone, booking.name, p.name, selectedDate, slot, 'confirm')}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">💬 WhatsApp</a>
                         ` : '';
-                        slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><div class="slot-patient"><div class="slot-patient-row"><span>👤 ${booking.name}</span>${getPaymentBadgeHtml(paymentMode)}</div>${metaHtml}</div><div class="slot-actions">${waControls}<button type="button" class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
+                        slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><div class="slot-patient"><div class="slot-patient-row"><span>👤 ${booking.name}</span>${getPaymentBadgeHtml(paymentMode)}${lowBedBadgeHtml}</div>${metaHtml}</div><div class="slot-actions">${waControls}<button type="button" class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
                     } else {
                         if (query) return;
                         slotsHtml += `<div class="slot"><span class="slot-time">${slot}</span><button type="button" class="btn btn-primary" style="font-size: 0.8rem; padding: 5px 12px;" onclick="openBookingModal('${p.name}', '${slot}')">+ Book</button></div>`;
@@ -948,6 +1120,8 @@
             document.getElementById('bookSlot').value = slot;
             const modeSelect = document.getElementById('paymentMode');
             if (modeSelect) modeSelect.value = 'Cash';
+            const lowBedCheckbox = document.getElementById('lowBedFlag');
+            if (lowBedCheckbox) lowBedCheckbox.checked = false;
             document.getElementById('bookingModal').style.display = 'flex';
             setTimeout(() => {
                 const nameInput = document.getElementById('patientName');
@@ -970,23 +1144,32 @@
             const visitType = document.getElementById('visitType')?.value || '';
             const paymentMode = normalizePaymentMode(document.getElementById('paymentMode')?.value || 'Cash');
             const notes = (document.getElementById('bookingNotes')?.value || '').trim();
+            const lowBed = Boolean(document.getElementById('lowBedFlag')?.checked);
 
+            let createdBooking = null;
             try {
                 const res = await fetch(`${API_URL}/bookings`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ practitioner, slot, name, phone, date, visitType, paymentMode, notes })
+                    body: JSON.stringify({ practitioner, slot, name, phone, date, visitType, paymentMode, notes, lowBed })
                 });
                 if (!res.ok) {
                     const errText = await res.text();
                     alert(`Could not save booking (${res.status}): ${errText || 'Check backend logs.'}`);
                     return;
                 }
+                try {
+                    const data = await res.json();
+                    createdBooking = data?.booking || data || null;
+                } catch (_) {
+                    createdBooking = null;
+                }
             } catch (err) {
                 alert(`Network error saving booking: ${err.message}`);
                 return;
             }
 
+            setLowBedBooking(createdBooking || { date, practitioner, slot }, lowBed, date, practitioner, slot);
             closeModal('bookingModal');
             document.getElementById('bookingForm').reset();
             loadSchedule();
@@ -1012,11 +1195,18 @@
 
         async function cancelBooking(practitioner, slot) {
             const date = document.getElementById('datePicker').value;
+            const existing = (rawScheduleData.bookings || []).find(b =>
+                b &&
+                b.date === date &&
+                b.practitioner?.toLowerCase() === practitioner.toLowerCase() &&
+                cleanSlot(b.slot) === cleanSlot(slot)
+            );
             await fetch(`${API_URL}/bookings`, {
                 method: 'DELETE',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ practitioner, slot, date })
             });
+            setLowBedBooking(existing || { date, practitioner, slot }, false, date, practitioner, slot);
             loadSchedule();
         }
 

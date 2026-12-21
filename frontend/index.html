@@ -1,890 +1,168 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Wellness Centre — Appointment Portal</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-main: #f8fafc;
-            --surface: #ffffff;
-            --primary: #0f766e;
-            --primary-hover: #0d9488;
-            --primary-light: #ccfbf1;
-            --text-main: #0f172a;
-            --text-muted: #64748b;
-            --border-light: #e2e8f0;
-            --booked-bg: #f0fdf4;
-            --booked-border: #bbf7d0;
-            --booked-text: #166534;
-            --blocked-bg: #fff1f2;
-            --blocked-border: #fecdd3;
-            --blocked-text: #9f1239;
-            --radius-lg: 16px;
-            --radius-md: 10px;
-            --shadow-sm: 0 1px 3px rgba(0,0,0,0.05);
-            --shadow-md: 0 4px 12px rgba(0,0,0,0.05);
+async function loadSchedule() {
+    const picker = document.getElementById('datePicker');
+    let dateStr = picker?.value || '';
+    if (!dateStr) {
+        const today = new Date();
+        dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        if (picker) picker.value = dateStr;
+    }
+
+    const displayEl = document.getElementById('dateDisplay');
+    if (displayEl) displayEl.innerText = formatDisplayDate(dateStr);
+
+    const requestId = ++scheduleRequestSeq;
+    if (loadingWakeTimer) clearTimeout(loadingWakeTimer);
+    setLoadingBanner('loading', 'Loading appointments from server...');
+
+    loadingWakeTimer = setTimeout(() => {
+        if (requestId === scheduleRequestSeq) {
+            setLoadingBanner('waking', 'Render server is waking up from sleep — this can take up to 50 seconds. Please wait before re-booking.');
         }
+    }, 3500);
 
-        * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', -apple-system, sans-serif; margin: 0; padding: 0; }
-        body { background: var(--bg-main); color: var(--text-main); padding: 24px; min-height: 100vh; }
+    try {
+        const res = await fetch(`${API_URL}/schedule`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (requestId !== scheduleRequestSeq) return;
 
-        .header { display: flex; justify-content: space-between; align-items: center; background: var(--surface); padding: 16px 24px; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); margin-bottom: 24px; flex-wrap: wrap; gap: 16px; }
-        .logo { font-size: 1.25rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 10px; letter-spacing: -0.02em; }
-        .logo-icon { background: var(--primary-light); color: var(--primary); width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+        clearTimeout(loadingWakeTimer);
+        setLoadingBanner(null);
 
-        .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-        .search-box { position: relative; display: flex; align-items: center; width: 260px; }
-        .search-box input { width: 100%; padding: 10px 38px 10px 40px; border: 1.5px solid var(--border-light); border-radius: 99px; font-size: 0.9rem; font-weight: 500; outline: none; transition: all 0.2s ease; background: #f8fafc; color: var(--text-main); }
-        .search-box input:hover { background: #ffffff; border-color: #cbd5e1; }
-        .search-box input:focus { background: #ffffff; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12); }
-        .search-box input::placeholder { color: #94a3b8; }
-        .search-icon { position: absolute; left: 14px; color: #94a3b8; display: flex; align-items: center; pointer-events: none; }
-        .search-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-        .search-clear { position: absolute; right: 10px; background: #cbd5e1; color: #ffffff; border: none; width: 22px; height: 22px; border-radius: 50%; font-size: 0.78rem; cursor: pointer; display: none; align-items: center; justify-content: center; line-height: 1; transition: background 0.15s ease; }
-        .search-clear:hover { background: #94a3b8; }
+        const bookings = Array.isArray(data) ? data : (Array.isArray(data?.bookings) ? data.bookings : []);
+        const blocks = Array.isArray(data?.blocks) ? data.blocks : [];
 
-        .btn { padding: 9px 16px; border: none; border-radius: var(--radius-md); cursor: pointer; font-weight: 600; font-size: 0.875rem; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s; }
-        .btn-primary { background: var(--primary); color: #fff; }
-        .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
-        .btn-secondary { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
-        .btn-secondary:hover { background: #e2e8f0; }
-        .btn-success { background: #10b981; color: #fff; }
-        .btn-success:hover { background: #059669; }
-        .btn-danger { background: #ef4444; color: #fff; }
-        .btn-danger:hover { background: #dc2626; }
-        .btn-whatsapp { background: #25D366; color: #fff; font-size: 0.78rem; padding: 6px 12px; border-radius: 6px; text-decoration: none; font-weight: 600; box-shadow: 0 2px 4px rgba(37,211,102,0.2); }
-        .btn-whatsapp:hover { background: #1eb954; transform: translateY(-1px); }
+        rawScheduleData = { bookings, blocks };
+        renderGrid(rawScheduleData, dateStr);
+    } catch (err) {
+        if (requestId !== scheduleRequestSeq) return;
+        clearTimeout(loadingWakeTimer);
+        console.error('Error loading schedule:', err);
+        setLoadingBanner('error', `Server unreachable (${err.message}). Showing cached/empty schedule until Retry succeeds.`);
+        renderGrid(rawScheduleData, dateStr);
+    }
+}
 
-        .date-picker-container { display: flex; align-items: center; gap: 10px; background: var(--surface); padding: 12px 18px; border-radius: var(--radius-lg); margin-bottom: 20px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); width: fit-content; flex-wrap: wrap; }
-        input[type="date"], input[type="text"], input[type="tel"], select { padding: 9px 12px; border: 1px solid var(--border-light); border-radius: var(--radius-md); font-size: 0.9rem; outline: none; transition: all 0.2s; }
-        input[type="date"]:focus, input[type="text"]:focus, input[type="tel"]:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12); }
-        .date-display { font-weight: 700; color: var(--text-main); font-size: 0.95rem; margin-left: 4px; }
+function renderGrid(data, selectedDate) {
+    const grid = document.getElementById('practitionerGrid');
+    const holidayBanner = document.getElementById('holidayBannerContainer');
+    if (!grid) return;
 
-        /* Practitioner Filter Tabs */
-        .filter-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
-        .tab-btn { padding: 8px 16px; border-radius: 99px; border: 1px solid var(--border-light); background: var(--surface); color: var(--text-muted); font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.15s ease; }
-        .tab-btn:hover { border-color: #cbd5e1; color: var(--text-main); }
-        .tab-btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); box-shadow: 0 2px 6px rgba(15, 118, 110, 0.2); }
+    grid.innerHTML = '';
+    if (holidayBanner) holidayBanner.innerHTML = '';
 
-        /* Daily Summary Dashboard Bar */
-        .summary-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
-        .stat-card { background: var(--surface); border-radius: var(--radius-lg); padding: 16px 20px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); display: flex; align-items: center; gap: 14px; transition: transform 0.2s; }
-        .stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
-        .stat-icon { font-size: 1.4rem; background: var(--bg-main); width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-        .stat-info { display: flex; flex-direction: column; }
-        .stat-value { font-size: 1.35rem; font-weight: 700; color: var(--text-main); line-height: 1.1; }
-        .stat-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; margin-top: 3px; }
+    const safeDate = selectedDate || document.getElementById('datePicker')?.value || '';
+    const holidayName = ZIM_HOLIDAYS_2026[safeDate];
+    if (holidayName && holidayBanner) {
+        holidayBanner.innerHTML = `<div class="holiday-banner">🌴 Public Holiday: ${holidayName} (Centre Closed)</div>`;
+    }
 
-        /* Loading & Cold-Start Banner */
-        .loading-banner {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 14px;
-            flex-wrap: wrap;
-            background: #f0fdfa;
-            color: #0f766e;
-            border: 1px solid #99f6e4;
-            padding: 13px 18px;
-            border-radius: var(--radius-lg);
-            margin-bottom: 20px;
-            font-weight: 600;
-            font-size: 0.92rem;
-            box-shadow: var(--shadow-sm);
-        }
-        .loading-banner.waking {
-            background: #fffbeb;
-            color: #92400e;
-            border-color: #fde68a;
-        }
-        .loading-banner.error {
-            background: #fff1f2;
-            color: #9f1239;
-            border-color: #fecdd3;
-        }
-        .loading-left { display: flex; align-items: center; gap: 10px; }
-        .spinner {
-            width: 18px;
-            height: 18px;
-            border: 2.5px solid currentColor;
-            border-top-color: transparent;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-            flex-shrink: 0;
-        }
-        @keyframes spin { to { transform: rotate(360deg); } }
+    const query = (document.getElementById('searchInput')?.value || '').toLowerCase();
+    const parts = safeDate ? safeDate.split('-') : [];
+    const altDate1 = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : '';
+    const altDate2 = parts.length === 3 ? `${parseInt(parts[2], 10)}/${parseInt(parts[1], 10)}/${parts[0]}` : '';
 
-        /* Low Bed Patients Section */
-        .low-bed-section {
-            background: #fffbeb;
-            border: 1px solid #fde68a;
-            border-radius: var(--radius-lg);
-            padding: 16px 20px;
-            margin-bottom: 24px;
-            box-shadow: var(--shadow-sm);
-            display: none;
-        }
-        .low-bed-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 12px;
-            flex-wrap: wrap;
-        }
-        .low-bed-title {
-            font-size: 0.98rem;
-            font-weight: 700;
-            color: #92400e;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        .low-bed-list {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 10px;
-        }
-        .low-bed-item {
-            background: #ffffff;
-            border: 1px solid #fcd34d;
-            border-radius: var(--radius-md);
-            padding: 10px 12px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 10px;
-        }
-        .low-bed-item-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
-        .low-bed-badge {
-            background: #fef3c7;
-            color: #92400e;
-            border: 1px solid #fcd34d;
-            font-size: 0.7rem;
-            font-weight: 700;
-            padding: 2px 7px;
-            border-radius: 99px;
-            white-space: nowrap;
-        }
+    const dateMatches = (d) => d && (d === safeDate || (altDate1 && d === altDate1) || (altDate2 && d === altDate2));
 
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
-        .card { background: var(--surface); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-md); border: 1px solid var(--border-light); }
-        .card-header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px; }
-        .avatar { width: 44px; height: 44px; border-radius: 12px; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; }
+    const blocksList = Array.isArray(data?.blocks) ? data.blocks : [];
+    const bookingsList = Array.isArray(data?.bookings) ? data.bookings : [];
 
-        .slot { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid var(--border-light); border-radius: var(--radius-md); margin-bottom: 10px; background: #fafafa; transition: all 0.15s; gap: 10px; }
-        .slot:hover { border-color: #cbd5e1; background: #fff; }
-        .slot.booked { background: var(--booked-bg); border-color: var(--booked-border); }
-        .slot.blocked { background: var(--blocked-bg); border-color: var(--blocked-border); color: var(--blocked-text); }
-        .slot-time { font-weight: 700; font-size: 0.88rem; color: #334155; flex-shrink: 0; }
-        .slot-patient { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-        .slot-patient-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-        .slot-meta { font-size: 0.76rem; color: var(--text-muted); font-weight: 500; }
-        .payment-badge { font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
-        .payment-cash { background: #dcfce7; color: #166534; border-color: #86efac; }
-        .payment-medical-aid { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
-        .slot-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-        .wa-template-select { padding: 5px 8px; font-size: 0.76rem; border-radius: 6px; background: #ffffff; color: #1e293b; font-weight: 600; }
+    const visiblePractitioners = activePractitionerFilter === 'All'
+        ? practitioners
+        : practitioners.filter(p => p.name === activePractitionerFilter);
 
-        .holiday-banner { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; padding: 14px 20px; border-radius: var(--radius-lg); margin-bottom: 24px; text-align: center; font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    const dayBookingsForLowBed = bookingsList.filter(b =>
+        b && b.practitioner && b.slot && dateMatches(b.date) &&
+        (activePractitionerFilter === 'All' || String(b.practitioner).toLowerCase() === activePractitionerFilter.toLowerCase())
+    );
+    renderLowBedSection(dayBookingsForLowBed, safeDate);
 
-        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(4px); align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
-        .modal-content { background: var(--surface); padding: 24px; border-radius: 20px; width: 100%; max-width: 440px; position: relative; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1); border: 1px solid var(--border-light); max-height: 92vh; overflow-y: auto; }
-        .form-group { margin-bottom: 18px; position: relative; }
-        .form-group label { display: block; margin-bottom: 6px; font-size: 0.85rem; font-weight: 600; color: #475569; }
-        .form-group input, .form-group select { width: 100%; }
+    let totalBooked = 0;
+    let totalAvailable = 0;
+    let totalBlocked = 0;
+    const totalCapacity = visiblePractitioners.length * timeSlots.length;
 
-        .autocomplete-wrapper { position: relative; width: 100%; }
-        .autocomplete-results { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid var(--border-light); border-top: none; border-radius: 0 0 var(--radius-md) var(--radius-md); max-height: 220px; overflow-y: auto; z-index: 1050; box-shadow: var(--shadow-md); display: none; }
-        .autocomplete-item { padding: 11px 14px; cursor: pointer; font-size: 0.9rem; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; gap: 10px; transition: background 0.15s; }
-        .autocomplete-item:hover { background-color: #f1f5f9; }
-        .autocomplete-item .phone-tag { color: var(--text-muted); font-size: 0.8rem; font-weight: 500; flex-shrink: 0; }
+    visiblePractitioners.forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        let slotsHtml = '';
 
-        @media (max-width: 640px) {
-            body { padding: 14px; }
-            .header { padding: 14px 16px; gap: 12px; }
-            .controls { width: 100%; gap: 8px; }
-            .search-box { width: 100%; }
-            .search-box input { font-size: 1rem; padding: 11px 42px 11px 40px; }
-            .controls .btn { flex: 1 1 auto; min-height: 40px; }
-            .date-picker-container { width: 100%; padding: 10px 14px; }
-            .date-picker-container input[type="date"] { flex: 1 1 auto; min-width: 130px; }
-            .date-display { width: 100%; margin-left: 0; margin-top: 2px; font-size: 0.9rem; }
-            .summary-bar { grid-template-columns: repeat(2, 1fr); gap: 10px; }
-            .stat-card { padding: 12px 14px; gap: 10px; }
-            .stat-icon { width: 38px; height: 38px; font-size: 1.15rem; }
-            .stat-value { font-size: 1.2rem; }
-            .grid { grid-template-columns: 1fr; gap: 16px; }
-            .card { padding: 16px; }
-            .slot { padding: 11px 12px; flex-wrap: wrap; }
-        }
-
-        @media print {
-            @page { size: portrait; margin: 12mm; }
-            body { background: #ffffff; padding: 0; color: #0f172a; }
-            .controls,
-            .date-picker-container button,
-            .date-picker-container input[type="date"],
-            .filter-tabs,
-            .slot-actions,
-            .low-bed-item button,
-            .modal,
-            #loadingBannerContainer,
-            .no-print { display: none !important; }
-            .header { box-shadow: none; border: none; border-bottom: 2px solid #0f766e; border-radius: 0; padding: 0 0 10px 0; margin-bottom: 12px; }
-            .date-picker-container { box-shadow: none; border: none; padding: 0; margin-bottom: 14px; width: 100%; }
-            .date-display { font-size: 1.05rem; color: #0f172a; }
-            .summary-bar { grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-            .low-bed-section { box-shadow: none; break-inside: avoid; }
-            .stat-card, .card { box-shadow: none; border: 1px solid #cbd5e1; break-inside: avoid; }
-            .grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
-            .card { padding: 12px; }
-            .slot { padding: 8px 10px; margin-bottom: 6px; break-inside: avoid; }
-            .slot.booked { background: #f8fafc; border-color: #94a3b8; }
-            .slot.blocked { background: #f1f5f9; border-color: #cbd5e1; color: #334155; }
-        }
-    </style>
-</head>
-<body>
-
-    <div class="header">
-        <div class="logo">
-            <div class="logo-icon">✚</div>
-            <span>The Wellness Centre</span>
-        </div>
-        <div class="controls">
-            <div class="search-box">
-                <span class="search-icon">
-                    <svg viewBox="0 0 24 24">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
-                </span>
-                <input type="text" id="searchInput" placeholder="Search patient..." oninput="handleSearchInput(this)" onkeydown="handleSearchKeydown(event)">
-                <button type="button" class="search-clear" id="searchClearBtn" onclick="clearSearch()" title="Clear search">✕</button>
-            </div>
-            <button type="button" class="btn btn-secondary" onclick="printDailySchedule()" title="Print daily reception log">🖨️ Print Schedule</button>
-            <button type="button" class="btn btn-primary" onclick="exportBookingsCSV()" title="Download selected day's bookings as CSV">📤 Export CSV</button>
-            <button type="button" class="btn btn-secondary" onclick="openBlockModal()">🚫 Block Time</button>
-            <button type="button" class="btn btn-success" onclick="document.getElementById('csvFileInput').click()">📥 Import CSV</button>
-            <input type="file" id="csvFileInput" accept=".csv" style="display:none;" onchange="handleCSVImport(event)">
-            <button type="button" class="btn btn-danger" onclick="clearLocalContacts()" title="Wipe saved local contacts">🗑️ Clear</button>
-        </div>
-    </div>
-
-    <div class="date-picker-container">
-        <button type="button" class="btn btn-secondary" onclick="changeDate(-1)">◀</button>
-        <button type="button" class="btn btn-secondary" onclick="setToday()">Today</button>
-        <button type="button" class="btn btn-secondary" onclick="changeDate(1)">▶</button>
-        <input type="date" id="datePicker" onchange="loadSchedule()">
-        <span id="dateDisplay" class="date-display"></span>
-    </div>
-
-    <div class="filter-tabs" id="practitionerTabs" role="tablist" aria-label="Filter by practitioner">
-        <button type="button" class="tab-btn active" data-practitioner="All" onclick="setPractitionerFilter('All')">All</button>
-        <button type="button" class="tab-btn" data-practitioner="Chido" onclick="setPractitionerFilter('Chido')">Chido</button>
-        <button type="button" class="tab-btn" data-practitioner="Mispar" onclick="setPractitionerFilter('Mispar')">Mispar</button>
-        <button type="button" class="tab-btn" data-practitioner="Tabitha" onclick="setPractitionerFilter('Tabitha')">Tabitha</button>
-    </div>
-
-    <!-- Daily Summary Bar -->
-    <div class="summary-bar">
-        <div class="stat-card">
-            <span class="stat-icon">📅</span>
-            <div class="stat-info">
-                <span class="stat-value" id="statBooked">0</span>
-                <span class="stat-label">Booked Appointments</span>
-            </div>
-        </div>
-        <div class="stat-card">
-            <span class="stat-icon">✅</span>
-            <div class="stat-info">
-                <span class="stat-value" id="statAvailable">0</span>
-                <span class="stat-label">Available Slots</span>
-            </div>
-        </div>
-        <div class="stat-card">
-            <span class="stat-icon">🚫</span>
-            <div class="stat-info">
-                <span class="stat-value" id="statBlocked">0</span>
-                <span class="stat-label">Blocked Hours</span>
-            </div>
-        </div>
-        <div class="stat-card">
-            <span class="stat-icon">📊</span>
-            <div class="stat-info">
-                <span class="stat-value" id="statOccupancy">0%</span>
-                <span class="stat-label">Day Occupancy</span>
-            </div>
-        </div>
-    </div>
-
-    <div id="loadingBannerContainer" aria-live="polite"></div>
-    <div id="holidayBannerContainer"></div>
-
-    <!-- Dedicated Low Bed Patients Section -->
-    <section class="low-bed-section" id="lowBedSection" aria-label="Low bed patients">
-        <div class="low-bed-header">
-            <div class="low-bed-title">
-                <span>🛏️ Low Bed Patients</span>
-            </div>
-        </div>
-        <div class="low-bed-list" id="lowBedList"></div>
-    </section>
-
-    <div class="grid" id="practitionerGrid"></div>
-
-    <!-- Booking / Edit Modal -->
-    <div class="modal" id="bookingModal">
-        <div class="modal-content">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <h3 id="bookingModalTitle" style="margin: 0; font-size: 1.15rem; color: #0f172a;">Book Appointment</h3>
-                <button type="button" class="btn btn-secondary" onclick="pickFromPhonebook()" title="Pick contact from phone address book">📱 Pick Contact</button>
-            </div>
-            <form id="bookingForm" onsubmit="handleBookSubmit(event)">
-                <input type="hidden" id="editingBookingId">
-                <input type="hidden" id="originalSlotKey">
-                <div class="form-group">
-                    <label>Practitioner</label>
-                    <select id="bookPractitioner">
-                        <option value="Chido">Chido</option>
-                        <option value="Mispar">Mispar</option>
-                        <option value="Tabitha">Tabitha</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Time Slot</label>
-                    <select id="bookSlot">
-                        <option value="08:00 AM">08:00 AM</option>
-                        <option value="09:00 AM">09:00 AM</option>
-                        <option value="10:00 AM">10:00 AM</option>
-                        <option value="11:00 AM">11:00 AM</option>
-                        <option value="12:00 PM">12:00 PM</option>
-                        <option value="01:00 PM">01:00 PM</option>
-                        <option value="02:00 PM">02:00 PM</option>
-                        <option value="03:00 PM">03:00 PM</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Patient Name</label>
-                    <div class="autocomplete-wrapper">
-                        <input type="text" id="patientName" oninput="onPatientInput(this.value)" onfocus="onPatientInput(this.value)" placeholder="Type patient name..." required autocomplete="off">
-                        <div id="autocompleteResults" class="autocomplete-results"></div>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label>Phone Number</label>
-                    <input type="tel" id="patientPhone" placeholder="0777203606 or +263777203606">
-                </div>
-                <div class="form-group">
-                    <label>Visit Type</label>
-                    <select id="visitType">
-                        <option value="Physio Session">Physio Session</option>
-                        <option value="Initial Assessment">Initial Assessment</option>
-                        <option value="Follow-Up">Follow-Up</option>
-                        <option value="Gym / Rehab">Gym / Rehab</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Mode of Payment</label>
-                    <select id="paymentMode">
-                        <option value="Cash" selected>Cash</option>
-                        <option value="CIMAS USD">CIMAS USD</option>
-                        <option value="CIMAS ZWG">CIMAS ZWG</option>
-                        <option value="ALLIANCE USD">ALLIANCE USD</option>
-                        <option value="FLIMAS USD">FLIMAS USD</option>
-                        <option value="FLIMAS ZWG">FLIMAS ZWG</option>
-                        <option value="CELLMED USD">CELLMED USD</option>
-                        <option value="CELLMED ZWG">CELLMED ZWG</option>
-                        <option value="FIRST MUTUAL USD">FIRST MUTUAL USD</option>
-                        <option value="FIRST MUTUAL ZWG">FIRST MUTUAL ZWG</option>
-                        <option value="FBC">FBC</option>
-                        <option value="GENERATION HEALTH">GENERATION HEALTH</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Session Notes (Optional)</label>
-                    <input type="text" id="bookingNotes" placeholder="Lower back, post-op knee, receipt #...">
-                </div>
-                <div class="form-group" style="margin-bottom: 10px;">
-                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: #0f172a; font-weight: 600;">
-                        <input type="checkbox" id="lowBedFlag" style="width: auto; transform: scale(1.15);">
-                        <span>🛏️ Uses low bed (flag for physio)</span>
-                    </label>
-                </div>
-                <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px;">
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('bookingModal')">Cancel</button>
-                    <button type="submit" id="bookingSubmitBtn" class="btn btn-primary">Save Booking</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Block Modal -->
-    <div class="modal" id="blockModal">
-        <div class="modal-content">
-            <h3 style="margin-bottom: 20px; font-size: 1.15rem; color: #0f172a;">Block Slot / Time Off</h3>
-            <form id="blockForm" onsubmit="handleBlockSubmit(event)">
-                <div class="form-group">
-                    <label>Practitioner</label>
-                    <select id="blockPractitionerSelect">
-                        <option value="Chido">Chido</option>
-                        <option value="Mispar">Mispar</option>
-                        <option value="Tabitha">Tabitha</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Slot</label>
-                    <select id="blockSlotSelect">
-                        <option value="08:00 AM">08:00 AM</option>
-                        <option value="09:00 AM">09:00 AM</option>
-                        <option value="10:00 AM">10:00 AM</option>
-                        <option value="11:00 AM">11:00 AM</option>
-                        <option value="12:00 PM">12:00 PM</option>
-                        <option value="01:00 PM">01:00 PM</option>
-                        <option value="02:00 PM">02:00 PM</option>
-                        <option value="03:00 PM">03:00 PM</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Reason</label>
-                    <input type="text" id="blockReason" placeholder="Lunch, Away, etc.">
-                </div>
-                <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px;">
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('blockModal')">Cancel</button>
-                    <button type="submit" class="btn btn-danger">Block Slot</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <script>
-        const API_URL = 'https://wellness-portal-backend.onrender.com/api';
-        const LOW_BED_STORAGE_KEY = 'wellness_low_bed_flags_v1';
-        const BOOKING_META_STORAGE_KEY = 'wellness_booking_meta_overrides_v1';
-
-        const practitioners = [
-            { name: 'Chido', title: 'Physiotherapist' },
-            { name: 'Mispar', title: 'Physiotherapist' },
-            { name: 'Tabitha', title: 'Physiotherapist' }
-        ];
-        const timeSlots = ['08:00 AM', '09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM', '02:00 PM', '03:00 PM'];
-        const VALID_PAYMENT_MODES = [
-            'Cash',
-            'CIMAS USD',
-            'CIMAS ZWG',
-            'ALLIANCE USD',
-            'FLIMAS USD',
-            'FLIMAS ZWG',
-            'CELLMED USD',
-            'CELLMED ZWG',
-            'FIRST MUTUAL USD',
-            'FIRST MUTUAL ZWG',
-            'FBC',
-            'GENERATION HEALTH'
-        ];
-
-        let rawScheduleData = { bookings: [], blocks: [] };
-        let phonebookDirectory = [];
-        let activePractitionerFilter = 'All';
-        let loadingWakeTimer = null;
-        let scheduleRequestSeq = 0;
-
-        const ZIM_HOLIDAYS_2026 = {
-            '2026-01-01': "New Year's Day", '2026-02-21': "National Youth Day", '2026-04-03': "Good Friday",
-            '2026-04-06': "Easter Monday", '2026-04-18': "Independence Day", '2026-05-01': "Workers' Day",
-            '2026-05-25': "Africa Day", '2026-08-10': "Heroes' Day", '2026-08-11': "Defence Forces Day",
-            '2026-09-15': "Munhumutapa Day", '2026-12-22': "National Unity Day", '2026-12-25': "Christmas Day",
-            '2026-12-26': "Boxing Day"
-        };
-
-        document.addEventListener('DOMContentLoaded', () => {
-            setToday();
-            loadPatientDirectory();
-
-            const phoneInput = document.getElementById('patientPhone');
-            if (phoneInput) {
-                phoneInput.addEventListener('input', (e) => {
-                    let val = e.target.value.trim();
-                    if (val.startsWith('0') && val.length > 1) {
-                        e.target.value = '+263 ' + val.substring(1);
-                    }
-                });
+        timeSlots.forEach((slot, idx) => {
+            if (holidayName) {
+                slotsHtml += `<div class="slot blocked"><span class="slot-time">${slot}</span><span>🚫 Public Holiday (${holidayName})</span></div>`;
+                totalBlocked++;
+                return;
             }
 
-            document.addEventListener('click', (e) => {
-                if (!e.target.closest('.autocomplete-wrapper')) {
-                    hideAutocomplete();
-                }
-            });
+            const block = blocksList.find(b =>
+                b && b.practitioner?.toLowerCase() === p.name.toLowerCase() &&
+                cleanSlot(b.slot) === cleanSlot(slot) && dateMatches(b.date)
+            );
+            const rawBooking = bookingsList.find(b =>
+                b && b.practitioner?.toLowerCase() === p.name.toLowerCase() &&
+                cleanSlot(b.slot) === cleanSlot(slot) && dateMatches(b.date)
+            );
+
+            if (block) totalBlocked++;
+            else if (rawBooking) totalBooked++;
+            else totalAvailable++;
+
+            const booking = rawBooking ? applyBookingOverrides(rawBooking, safeDate) : null;
+            const paymentMode = normalizePaymentMode(booking?.paymentMode);
+            const lowBed = booking ? isLowBedBooking(booking, safeDate, p.name, slot) : false;
+            const lowBedText = lowBed ? 'low bed' : '';
+            const searchableText = `${booking?.name || ''} ${booking?.visitType || ''} ${booking?.notes || ''} ${paymentMode} ${lowBedText}`.toLowerCase();
+            if (query && booking && !searchableText.includes(query)) return;
+
+            if (block) {
+                slotsHtml += `<div class="slot blocked"><span class="slot-time">${slot}</span><span>🚫 ${block.reason || 'Closed'}</span><button type="button" class="btn btn-secondary" style="font-size: 0.78rem; padding: 4px 8px;" onclick="deleteBlock('${p.name}', '${slot}')">Unblock</button></div>`;
+            } else if (booking) {
+                const metaParts = [booking.visitType, booking.notes].filter(Boolean);
+                const metaHtml = metaParts.length ? `<span class="slot-meta">${metaParts.join(' · ')}</span>` : '';
+                const lowBedBadgeHtml = lowBed ? `<span class="low-bed-badge">🛏️ Low Bed</span>` : '';
+                const waLinkId = `wa_${p.name}_${idx}`;
+                const waControls = booking.phone ? `
+                    <select class="wa-template-select" data-link-id="${waLinkId}" data-phone="${booking.phone}" data-name="${booking.name}" data-practitioner="${p.name}" data-date="${safeDate}" data-slot="${slot}" onchange="handleWhatsAppTemplateChange(this)" title="Choose WhatsApp message template">
+                        <option value="confirm">Confirm</option>
+                        <option value="reminder">24h Reminder</option>
+                        <option value="followup">Follow-Up</option>
+                    </select>
+                    <a id="${waLinkId}" href="${formatWhatsAppUrl(booking.phone, booking.name, p.name, safeDate, slot, 'confirm')}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">💬 WhatsApp</a>
+                ` : '';
+
+                // Safe base64 JSON payload avoids quote/apostrophe breakage in onclick=""
+                const payloadObj = {
+                    _id: booking._id || '',
+                    practitioner: p.name,
+                    slot,
+                    name: booking.name || '',
+                    phone: booking.phone || '',
+                    visitType: booking.visitType || 'Physio Session',
+                    paymentMode,
+                    notes: booking.notes || '',
+                    lowBed
+                };
+                const encodedPayload = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
+
+                slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><div class="slot-patient"><div class="slot-patient-row"><span>👤 ${booking.name}</span>${getPaymentBadgeHtml(paymentMode)}${lowBedBadgeHtml}</div>${metaHtml}</div><div class="slot-actions">${waControls}<button type="button" class="btn btn-secondary" style="font-size: 0.78rem; padding: 4px 8px;" onclick="openEditBookingEncoded('${encodedPayload}')">Edit</button><button type="button" class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
+            } else {
+                if (query) return;
+                slotsHtml += `<div class="slot"><span class="slot-time">${slot}</span><button type="button" class="btn btn-primary" style="font-size: 0.8rem; padding: 5px 12px;" onclick="openBookingModal('${p.name}', '${slot}')">+ Book</button></div>`;
+            }
         });
 
-        function getJsonMap(key) {
-            try { return JSON.parse(localStorage.getItem(key) || '{}'); }
-            catch { return {}; }
-        }
+        card.innerHTML = `<div class="card-header"><div class="avatar">${p.name[0]}</div><div><h3 style="margin:0; font-size: 1.1rem; color: #0f172a;">${p.name}</h3><small style="color:#64748b; font-weight: 500;">${p.title}</small></div></div><div>${slotsHtml || '<p style="color:#888; text-align:center; padding: 20px 0;">No matching records found.</p>'}</div>`;
+        grid.appendChild(card);
+    });
 
-        function setJsonMap(key, map) {
-            localStorage.setItem(key, JSON.stringify(map));
-        }
+    updateSummaryStats(totalBooked, totalAvailable, totalBlocked, totalCapacity);
+}
 
-        function getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot) {
-            const d = booking?.date || fallbackDate || '';
-            const p = (booking?.practitioner || fallbackPractitioner || '').toLowerCase();
-            const s = cleanSlot(booking?.slot || fallbackSlot || '');
-            return `${d}|${p}|${s}`;
-        }
-
-        function getBookingMetaOverride(booking, fallbackDate, fallbackPractitioner, fallbackSlot) {
-            const map = getJsonMap(BOOKING_META_STORAGE_KEY);
-            const idKey = booking?._id ? `id:${booking._id}` : '';
-            const slotKey = `slot:${getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot)}`;
-            return (idKey && map[idKey]) || map[slotKey] || null;
-        }
-
-        function setBookingMetaOverride(booking, meta, fallbackDate, fallbackPractitioner, fallbackSlot) {
-            const map = getJsonMap(BOOKING_META_STORAGE_KEY);
-            const slotKey = `slot:${getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot)}`;
-            const idKey = booking?._id ? `id:${booking._id}` : '';
-            if (meta) {
-                map[slotKey] = meta;
-                if (idKey) map[idKey] = meta;
-            } else {
-                delete map[slotKey];
-                if (idKey) delete map[idKey];
-            }
-            setJsonMap(BOOKING_META_STORAGE_KEY, map);
-        }
-
-        function applyBookingOverrides(booking, selectedDate) {
-            const override = getBookingMetaOverride(booking, selectedDate, booking.practitioner, booking.slot);
-            if (!override) return booking;
-            return {
-                ...booking,
-                name: override.name ?? booking.name,
-                phone: override.phone ?? booking.phone,
-                visitType: override.visitType ?? booking.visitType,
-                paymentMode: override.paymentMode ?? booking.paymentMode,
-                notes: override.notes ?? booking.notes,
-                lowBed: typeof override.lowBed === 'boolean' ? override.lowBed : booking.lowBed
-            };
-        }
-
-        function getLowBedMap() {
-            return getJsonMap(LOW_BED_STORAGE_KEY);
-        }
-
-        function isLowBedBooking(booking, fallbackDate, fallbackPractitioner, fallbackSlot) {
-            const override = getBookingMetaOverride(booking, fallbackDate, fallbackPractitioner, fallbackSlot);
-            if (override && typeof override.lowBed === 'boolean') return override.lowBed;
-            if (booking && typeof booking.lowBed === 'boolean') return booking.lowBed;
-            const map = getLowBedMap();
-            const idKey = booking?._id ? `id:${booking._id}` : '';
-            const slotKey = `slot:${getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot)}`;
-            return Boolean((idKey && map[idKey]) || map[slotKey]);
-        }
-
-        function setLowBedBooking(booking, enabled, fallbackDate, fallbackPractitioner, fallbackSlot) {
-            const map = getLowBedMap();
-            const slotKey = `slot:${getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot)}`;
-            const idKey = booking?._id ? `id:${booking._id}` : '';
-            if (enabled) {
-                map[slotKey] = true;
-                if (idKey) map[idKey] = true;
-            } else {
-                delete map[slotKey];
-                if (idKey) delete map[idKey];
-            }
-            setJsonMap(LOW_BED_STORAGE_KEY, map);
-        }
-
-        function toggleLowBed(id, practitioner, slot, nextState) {
-            const date = document.getElementById('datePicker')?.value || '';
-            const booking = (rawScheduleData.bookings || []).find(b =>
-                (id && b._id === id) ||
-                (b.date === date && b.practitioner === practitioner && cleanSlot(b.slot) === cleanSlot(slot))
-            );
-            setLowBedBooking(booking || { _id: id, date, practitioner, slot }, nextState, date, practitioner, slot);
-            const existingOverride = getBookingMetaOverride(booking || { _id: id, date, practitioner, slot }, date, practitioner, slot) || {};
-            setBookingMetaOverride(booking || { _id: id, date, practitioner, slot }, { ...existingOverride, lowBed: nextState }, date, practitioner, slot);
-            renderGrid(rawScheduleData, date);
-        }
-
-        function renderLowBedSection(bookings, selectedDate) {
-            const section = document.getElementById('lowBedSection');
-            const list = document.getElementById('lowBedList');
-            if (!section || !list) return;
-
-            const seenKeys = new Set();
-            const flagged = bookings
-                .filter(b => isLowBedBooking(b, selectedDate, b.practitioner, b.slot))
-                .filter(b => {
-                    const key = b._id
-                        ? `id:${b._id}`
-                        : `${(b.practitioner || '').toLowerCase()}|${cleanSlot(b.slot)}`;
-                    if (seenKeys.has(key)) return false;
-                    seenKeys.add(key);
-                    return true;
-                });
-
-            if (flagged.length === 0) {
-                section.style.display = 'none';
-                list.innerHTML = '';
-                return;
-            }
-
-            section.style.display = 'block';
-            list.innerHTML = flagged.map(b => {
-                const effective = applyBookingOverrides(b, selectedDate);
-                const mode = normalizePaymentMode(effective.paymentMode);
-                const notes = effective.notes ? ` · ${effective.notes}` : '';
-                return `
-                    <div class="low-bed-item">
-                        <div>
-                            <div><strong>${effective.name || 'Unnamed'}</strong> ${getPaymentBadgeHtml(mode)}</div>
-                            <div class="low-bed-item-meta">${effective.practitioner} · ${effective.slot}${notes}</div>
-                        </div>
-                        <button type="button" class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 8px;" onclick="toggleLowBed('${effective._id || ''}', '${effective.practitioner}', '${effective.slot}', false)">Remove</button>
-                    </div>
-                `;
-            }).join('');
-        }
-
-        function setLoadingBanner(state, message = '') {
-            const container = document.getElementById('loadingBannerContainer');
-            if (!container) return;
-
-            if (!state) {
-                container.innerHTML = '';
-                return;
-            }
-
-            if (state === 'loading') {
-                container.innerHTML = `
-                    <div class="loading-banner">
-                        <div class="loading-left">
-                            <span class="spinner" aria-hidden="true"></span>
-                            <span>${message || 'Loading schedule from server...'}</span>
-                        </div>
-                    </div>
-                `;
-            } else if (state === 'waking') {
-                container.innerHTML = `
-                    <div class="loading-banner waking">
-                        <div class="loading-left">
-                            <span class="spinner" aria-hidden="true"></span>
-                            <span>${message || 'Render server is waking up from sleep — this can take up to 50 seconds. Please wait before re-booking.'}</span>
-                        </div>
-                        <button type="button" class="btn btn-secondary" onclick="loadSchedule()">Retry Now</button>
-                    </div>
-                `;
-            } else if (state === 'error') {
-                container.innerHTML = `
-                    <div class="loading-banner error">
-                        <div class="loading-left">
-                            <span>⚠️ ${message || 'Could not reach the schedule server.'}</span>
-                        </div>
-                        <button type="button" class="btn btn-secondary" onclick="loadSchedule()">Retry Now</button>
-                    </div>
-                `;
-            }
-        }
-
-        function normalizePaymentMode(mode) {
-            return VALID_PAYMENT_MODES.includes(mode) ? mode : 'Cash';
-        }
-
-        function getPaymentBadgeHtml(mode) {
-            const normalized = normalizePaymentMode(mode);
-            const cls = normalized === 'Cash' ? 'payment-cash' : 'payment-medical-aid';
-            return `<span class="payment-badge ${cls}">${normalized}</span>`;
-        }
-
-        function printDailySchedule() {
-            const dateText = document.getElementById('dateDisplay')?.innerText || '';
-            const filterText = activePractitionerFilter === 'All' ? 'All Practitioners' : activePractitionerFilter;
-            const originalTitle = document.title;
-            document.title = `Wellness Centre Schedule — ${dateText} (${filterText})`;
-            window.print();
-            setTimeout(() => { document.title = originalTitle; }, 500);
-        }
-
-        function escapeCSVField(value) {
-            const str = String(value ?? '');
-            const safeStr = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-            return `"${safeStr.replace(/"/g, '""')}"`;
-        }
-
-        function getFilteredBookingsForDate(selectedDate) {
-            const query = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
-            const parts = selectedDate.split('-');
-            const altDate1 = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : '';
-            const altDate2 = parts.length === 3 ? `${parseInt(parts[2], 10)}/${parseInt(parts[1], 10)}/${parts[0]}` : '';
-
-            const bookingsList = Array.isArray(rawScheduleData.bookings) ? rawScheduleData.bookings : [];
-
-            return bookingsList
-                .filter(b => b && b.practitioner && b.slot && b.date)
-                .filter(b => b.date === selectedDate || (altDate1 && b.date === altDate1) || (altDate2 && b.date === altDate2))
-                .map(b => applyBookingOverrides(b, selectedDate))
-                .filter(b => activePractitionerFilter === 'All' || b.practitioner.toLowerCase() === activePractitionerFilter.toLowerCase())
-                .filter(b => {
-                    if (!query) return true;
-                    const mode = normalizePaymentMode(b.paymentMode);
-                    const lowBedText = isLowBedBooking(b, selectedDate, b.practitioner, b.slot) ? 'low bed' : '';
-                    const searchableText = `${b.name || ''} ${b.visitType || ''} ${b.notes || ''} ${b.phone || ''} ${mode} ${lowBedText}`.toLowerCase();
-                    return searchableText.includes(query);
-                })
-                .sort((a, b) => {
-                    const pCompare = String(a.practitioner).localeCompare(String(b.practitioner));
-                    if (pCompare !== 0) return pCompare;
-                    const idxA = timeSlots.findIndex(s => cleanSlot(s) === cleanSlot(a.slot));
-                    const idxB = timeSlots.findIndex(s => cleanSlot(s) === cleanSlot(b.slot));
-                    return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
-                });
-        }
-
-        function exportBookingsCSV() {
-            const selectedDate = document.getElementById('datePicker')?.value || '';
-            if (!selectedDate) {
-                alert('Please select a date first.');
-                return;
-            }
-
-            const bookings = getFilteredBookingsForDate(selectedDate);
-            if (bookings.length === 0) {
-                alert('No bookings match the selected date and filters to export.');
-                return;
-            }
-
-            const headers = ['Date', 'Practitioner', 'Slot', 'Patient', 'Phone', 'Visit Type', 'Mode of Payment', 'Low Bed', 'Notes'];
-            const rows = bookings.map(b => [
-                selectedDate,
-                b.practitioner,
-                b.slot,
-                b.name || '',
-                b.phone || '',
-                b.visitType || '',
-                normalizePaymentMode(b.paymentMode),
-                isLowBedBooking(b, selectedDate, b.practitioner, b.slot) ? 'Yes' : 'No',
-                b.notes || ''
-            ].map(escapeCSVField).join(','));
-
-            const csvContent = '\uFEFF' + [headers.map(escapeCSVField).join(','), ...rows].join('\r\n');
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-
-            const filterSlug = activePractitionerFilter === 'All' ? '' : `-${activePractitionerFilter.toLowerCase()}`;
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `wellness-schedule-${selectedDate}${filterSlug}.csv`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }
-
-        function handleSearchInput(input) {
-            const clearBtn = document.getElementById('searchClearBtn');
-            if (clearBtn) {
-                clearBtn.style.display = input.value.trim() ? 'flex' : 'none';
-            }
-            filterSchedule();
-        }
-
-        function handleSearchKeydown(event) {
-            if (event.key === 'Escape') {
-                clearSearch();
-            }
-        }
-
-        function clearSearch() {
-            const input = document.getElementById('searchInput');
-            const clearBtn = document.getElementById('searchClearBtn');
-            if (input) {
-                input.value = '';
-                input.focus();
-            }
-            if (clearBtn) {
-                clearBtn.style.display = 'none';
-            }
-            filterSchedule();
-        }
-
-        function setPractitionerFilter(name) {
-            activePractitionerFilter = name;
-            document.querySelectorAll('#practitionerTabs .tab-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.dataset.practitioner === name);
-            });
-            filterSchedule();
-        }
-
-        async function loadPatientDirectory() {
-            let localPatients = JSON.parse(localStorage.getItem('local_patient_directory') || '[]');
-            phonebookDirectory = localPatients;
-
-            try {
-                const res = await fetch(`${API_URL}/patients`);
-                if (res.ok) {
-                    const serverPatients = await res.json();
-                    const combinedMap = new Map();
-                    [...localPatients, ...serverPatients].forEach(p => {
-                        if (p && (p.name || p.phone)) {
-                            const key = ((p.name || '') + '_' + (p.phone || '')).toLowerCase().trim();
-                            if (key) combinedMap.set(key, p);
-                        }
-                    });
-                    phonebookDirectory = Array.from(combinedMap.values());
-                }
-            } catch (err) {
-                console.warn('Using local cache:', err);
-            }
-        }
-
-        function handleCSVImport(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const text = e.target.result;
-                const lines = text.split(/\r?\n/);
-                let importedCount = 0;
-                let existing = JSON.parse(localStorage.getItem('local_patient_directory') || '[]');
-
-                lines.forEach(line => {
-                    let trimmed = line.trim();
-                    if (!trimmed) return;
-
-                    let parts = trimmed.match(/(".*?"|[^",;]+)(?=\s*[,;]|\s*$)/g) || trimmed.split(/[,;]/);
-
-                    if (parts && parts.length >= 1) {
-                        let name = parts[0].replace(/^["']|["']$/g, '').trim();
-                        let phone = parts[1] ? parts[1].replace(/^["']|["']$/g, '').trim() : '';
-
-                        const lowerName = name.toLowerCase();
-                        if (name && lowerName !== 'name' && lowerName !== 'first name' && lowerName !== 'display name') {
-                            existing.push({ name, phone });
-                            importedCount++;
-                        }
-                    }
-                });
-
-                const uniqueMap = new Map();
-                existing.forEach(p => {
-                    if (p && p.name) {
-                        const key = (p.name + '_' + (p.phone || '')).toLowerCase().trim();
-                        uniqueMap.set(key, p);
-                    }
-                });
-
-                const cleanList = Array.from(uniqueMap.values());
-                localStorage.setItem('local_patient_directory', JSON.stringify(cleanList));
-                loadPatientDirectory();
-                alert(`Successfully processed ${importedCount} lines! Directory updated (${cleanList.length} total contacts).`);
-            };
-            reader.read
+function openEditBookingEncoded(encodedPayload) {
+    try {
+        const booking = JSON.parse(decodeURIComponent(escape(atob(encodedPayload))));
+        openEditBookingModal(booking);
+    } catch (err) {
+        console.error('Failed to open booking editor:', err);
+    }
+}

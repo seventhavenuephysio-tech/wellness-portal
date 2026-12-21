@@ -347,16 +347,37 @@
 
     <div class="grid" id="practitionerGrid"></div>
 
-    <!-- Booking Modal -->
+    <!-- Booking / Edit Modal -->
     <div class="modal" id="bookingModal">
         <div class="modal-content">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <h3 style="margin: 0; font-size: 1.15rem; color: #0f172a;">Book Appointment</h3>
+                <h3 id="bookingModalTitle" style="margin: 0; font-size: 1.15rem; color: #0f172a;">Book Appointment</h3>
                 <button type="button" class="btn btn-secondary" onclick="pickFromPhonebook()" title="Pick contact from phone address book">📱 Pick Contact</button>
             </div>
             <form id="bookingForm" onsubmit="handleBookSubmit(event)">
-                <input type="hidden" id="bookPractitioner">
-                <input type="hidden" id="bookSlot">
+                <input type="hidden" id="editingBookingId">
+                <input type="hidden" id="originalSlotKey">
+                <div class="form-group">
+                    <label>Practitioner</label>
+                    <select id="bookPractitioner">
+                        <option value="Chido">Chido</option>
+                        <option value="Mispar">Mispar</option>
+                        <option value="Tabitha">Tabitha</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Time Slot</label>
+                    <select id="bookSlot">
+                        <option value="08:00 AM">08:00 AM</option>
+                        <option value="09:00 AM">09:00 AM</option>
+                        <option value="10:00 AM">10:00 AM</option>
+                        <option value="11:00 AM">11:00 AM</option>
+                        <option value="12:00 PM">12:00 PM</option>
+                        <option value="01:00 PM">01:00 PM</option>
+                        <option value="02:00 PM">02:00 PM</option>
+                        <option value="03:00 PM">03:00 PM</option>
+                    </select>
+                </div>
                 <div class="form-group">
                     <label>Patient Name</label>
                     <div class="autocomplete-wrapper">
@@ -406,7 +427,7 @@
                 </div>
                 <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px;">
                     <button type="button" class="btn btn-secondary" onclick="closeModal('bookingModal')">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Booking</button>
+                    <button type="submit" id="bookingSubmitBtn" class="btn btn-primary">Save Booking</button>
                 </div>
             </form>
         </div>
@@ -453,6 +474,7 @@
     <script>
         const API_URL = 'https://wellness-portal-backend.onrender.com/api';
         const LOW_BED_STORAGE_KEY = 'wellness_low_bed_flags_v1';
+        const BOOKING_META_STORAGE_KEY = 'wellness_booking_meta_overrides_v1';
 
         const practitioners = [
             { name: 'Chido', title: 'Physiotherapist' },
@@ -510,30 +532,74 @@
             });
         });
 
-        function getLowBedMap() {
-            try { return JSON.parse(localStorage.getItem(LOW_BED_STORAGE_KEY) || '{}'); }
+        function getJsonMap(key) {
+            try { return JSON.parse(localStorage.getItem(key) || '{}'); }
             catch { return {}; }
         }
 
-        function getBookingLowBedKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot) {
-            if (booking && booking._id) return `id:${booking._id}`;
+        function setJsonMap(key, map) {
+            localStorage.setItem(key, JSON.stringify(map));
+        }
+
+        function getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot) {
             const d = booking?.date || fallbackDate || '';
             const p = (booking?.practitioner || fallbackPractitioner || '').toLowerCase();
             const s = cleanSlot(booking?.slot || fallbackSlot || '');
-            return `slot:${d}|${p}|${s}`;
+            return `${d}|${p}|${s}`;
+        }
+
+        function getBookingMetaOverride(booking, fallbackDate, fallbackPractitioner, fallbackSlot) {
+            const map = getJsonMap(BOOKING_META_STORAGE_KEY);
+            const idKey = booking?._id ? `id:${booking._id}` : '';
+            const slotKey = `slot:${getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot)}`;
+            return (idKey && map[idKey]) || map[slotKey] || null;
+        }
+
+        function setBookingMetaOverride(booking, meta, fallbackDate, fallbackPractitioner, fallbackSlot) {
+            const map = getJsonMap(BOOKING_META_STORAGE_KEY);
+            const slotKey = `slot:${getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot)}`;
+            const idKey = booking?._id ? `id:${booking._id}` : '';
+            if (meta) {
+                map[slotKey] = meta;
+                if (idKey) map[idKey] = meta;
+            } else {
+                delete map[slotKey];
+                if (idKey) delete map[idKey];
+            }
+            setJsonMap(BOOKING_META_STORAGE_KEY, map);
+        }
+
+        function applyBookingOverrides(booking, selectedDate) {
+            const override = getBookingMetaOverride(booking, selectedDate, booking.practitioner, booking.slot);
+            if (!override) return booking;
+            return {
+                ...booking,
+                name: override.name ?? booking.name,
+                phone: override.phone ?? booking.phone,
+                visitType: override.visitType ?? booking.visitType,
+                paymentMode: override.paymentMode ?? booking.paymentMode,
+                notes: override.notes ?? booking.notes,
+                lowBed: typeof override.lowBed === 'boolean' ? override.lowBed : booking.lowBed
+            };
+        }
+
+        function getLowBedMap() {
+            return getJsonMap(LOW_BED_STORAGE_KEY);
         }
 
         function isLowBedBooking(booking, fallbackDate, fallbackPractitioner, fallbackSlot) {
+            const override = getBookingMetaOverride(booking, fallbackDate, fallbackPractitioner, fallbackSlot);
+            if (override && typeof override.lowBed === 'boolean') return override.lowBed;
             if (booking && typeof booking.lowBed === 'boolean') return booking.lowBed;
             const map = getLowBedMap();
             const idKey = booking?._id ? `id:${booking._id}` : '';
-            const slotKey = getBookingLowBedKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot);
+            const slotKey = `slot:${getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot)}`;
             return Boolean((idKey && map[idKey]) || map[slotKey]);
         }
 
         function setLowBedBooking(booking, enabled, fallbackDate, fallbackPractitioner, fallbackSlot) {
             const map = getLowBedMap();
-            const slotKey = getBookingLowBedKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot);
+            const slotKey = `slot:${getBookingSlotKey(booking, fallbackDate, fallbackPractitioner, fallbackSlot)}`;
             const idKey = booking?._id ? `id:${booking._id}` : '';
             if (enabled) {
                 map[slotKey] = true;
@@ -542,7 +608,7 @@
                 delete map[slotKey];
                 if (idKey) delete map[idKey];
             }
-            localStorage.setItem(LOW_BED_STORAGE_KEY, JSON.stringify(map));
+            setJsonMap(LOW_BED_STORAGE_KEY, map);
         }
 
         function toggleLowBed(id, practitioner, slot, nextState) {
@@ -552,6 +618,8 @@
                 (b.date === date && b.practitioner === practitioner && cleanSlot(b.slot) === cleanSlot(slot))
             );
             setLowBedBooking(booking || { _id: id, date, practitioner, slot }, nextState, date, practitioner, slot);
+            const existingOverride = getBookingMetaOverride(booking || { _id: id, date, practitioner, slot }, date, practitioner, slot) || {};
+            setBookingMetaOverride(booking || { _id: id, date, practitioner, slot }, { ...existingOverride, lowBed: nextState }, date, practitioner, slot);
             renderGrid(rawScheduleData, date);
         }
 
@@ -572,15 +640,16 @@
 
             section.style.display = 'block';
             list.innerHTML = flagged.map(b => {
-                const mode = normalizePaymentMode(b.paymentMode);
-                const notes = b.notes ? ` · ${b.notes}` : '';
+                const effective = applyBookingOverrides(b, selectedDate);
+                const mode = normalizePaymentMode(effective.paymentMode);
+                const notes = effective.notes ? ` · ${effective.notes}` : '';
                 return `
                     <div class="low-bed-item">
                         <div>
-                            <div><strong>${b.name || 'Unnamed'}</strong> ${getPaymentBadgeHtml(mode)}</div>
-                            <div class="low-bed-item-meta">${b.practitioner} · ${b.slot}${notes}</div>
+                            <div><strong>${effective.name || 'Unnamed'}</strong> ${getPaymentBadgeHtml(mode)}</div>
+                            <div class="low-bed-item-meta">${effective.practitioner} · ${effective.slot}${notes}</div>
                         </div>
-                        <button type="button" class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 8px;" onclick="toggleLowBed('${b._id || ''}', '${b.practitioner}', '${b.slot}', false)">Remove</button>
+                        <button type="button" class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 8px;" onclick="toggleLowBed('${effective._id || ''}', '${effective.practitioner}', '${effective.slot}', false)">Remove</button>
                     </div>
                 `;
             }).join('');
@@ -662,6 +731,7 @@
             return bookingsList
                 .filter(b => b && b.practitioner && b.slot && b.date)
                 .filter(b => b.date === selectedDate || (altDate1 && b.date === altDate1) || (altDate2 && b.date === altDate2))
+                .map(b => applyBookingOverrides(b, selectedDate))
                 .filter(b => activePractitionerFilter === 'All' || b.practitioner.toLowerCase() === activePractitionerFilter.toLowerCase())
                 .filter(b => {
                     if (!query) return true;
@@ -1069,16 +1139,17 @@
                     }
 
                     const block = blocksList.find(b => b && b.practitioner?.toLowerCase() === p.name.toLowerCase() && cleanSlot(b.slot) === cleanSlot(slot) && (b.date === selectedDate || b.date === altDate1 || b.date === altDate2));
-                    const booking = bookingsList.find(b => b && b.practitioner?.toLowerCase() === p.name.toLowerCase() && cleanSlot(b.slot) === cleanSlot(slot) && (b.date === selectedDate || b.date === altDate1 || b.date === altDate2));
+                    const rawBooking = bookingsList.find(b => b && b.practitioner?.toLowerCase() === p.name.toLowerCase() && cleanSlot(b.slot) === cleanSlot(slot) && (b.date === selectedDate || b.date === altDate1 || b.date === altDate2));
 
                     if (block) {
                         totalBlocked++;
-                    } else if (booking) {
+                    } else if (rawBooking) {
                         totalBooked++;
                     } else {
                         totalAvailable++;
                     }
 
+                    const booking = rawBooking ? applyBookingOverrides(rawBooking, selectedDate) : null;
                     const paymentMode = normalizePaymentMode(booking?.paymentMode);
                     const lowBed = booking ? isLowBedBooking(booking, selectedDate, p.name, slot) : false;
                     const lowBedText = lowBed ? 'low bed' : '';
@@ -1100,7 +1171,18 @@
                             </select>
                             <a id="${waLinkId}" href="${formatWhatsAppUrl(booking.phone, booking.name, p.name, selectedDate, slot, 'confirm')}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">💬 WhatsApp</a>
                         ` : '';
-                        slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><div class="slot-patient"><div class="slot-patient-row"><span>👤 ${booking.name}</span>${getPaymentBadgeHtml(paymentMode)}${lowBedBadgeHtml}</div>${metaHtml}</div><div class="slot-actions">${waControls}<button type="button" class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
+                        const editPayload = JSON.stringify({
+                            _id: booking._id || '',
+                            practitioner: p.name,
+                            slot,
+                            name: booking.name || '',
+                            phone: booking.phone || '',
+                            visitType: booking.visitType || 'Physio Session',
+                            paymentMode,
+                            notes: booking.notes || '',
+                            lowBed
+                        }).replace(/'/g, '&#39;');
+                        slotsHtml += `<div class="slot booked"><span class="slot-time">${slot}</span><div class="slot-patient"><div class="slot-patient-row"><span>👤 ${booking.name}</span>${getPaymentBadgeHtml(paymentMode)}${lowBedBadgeHtml}</div>${metaHtml}</div><div class="slot-actions">${waControls}<button type="button" class="btn btn-secondary" style="font-size: 0.78rem; padding: 4px 8px;" onclick='openEditBookingModal(${editPayload})'>Edit</button><button type="button" class="btn btn-danger" style="font-size: 0.78rem; padding: 4px 8px;" onclick="cancelBooking('${p.name}', '${slot}')">Cancel</button></div></div>`;
                     } else {
                         if (query) return;
                         slotsHtml += `<div class="slot"><span class="slot-time">${slot}</span><button type="button" class="btn btn-primary" style="font-size: 0.8rem; padding: 5px 12px;" onclick="openBookingModal('${p.name}', '${slot}')">+ Book</button></div>`;
@@ -1115,19 +1197,47 @@
         }
 
         function filterSchedule() { renderGrid(rawScheduleData, document.getElementById('datePicker').value); }
+
         function openBookingModal(practitioner, slot) {
+            document.getElementById('bookingForm').reset();
+            document.getElementById('bookingModalTitle').innerText = 'Book Appointment';
+            document.getElementById('bookingSubmitBtn').innerText = 'Save Booking';
+            document.getElementById('editingBookingId').value = '';
+            document.getElementById('originalSlotKey').value = '';
             document.getElementById('bookPractitioner').value = practitioner;
             document.getElementById('bookSlot').value = slot;
-            const modeSelect = document.getElementById('paymentMode');
-            if (modeSelect) modeSelect.value = 'Cash';
-            const lowBedCheckbox = document.getElementById('lowBedFlag');
-            if (lowBedCheckbox) lowBedCheckbox.checked = false;
+            document.getElementById('paymentMode').value = 'Cash';
+            document.getElementById('lowBedFlag').checked = false;
             document.getElementById('bookingModal').style.display = 'flex';
             setTimeout(() => {
                 const nameInput = document.getElementById('patientName');
                 if (nameInput) nameInput.focus();
             }, 100);
         }
+
+        function openEditBookingModal(booking) {
+            document.getElementById('bookingModalTitle').innerText = 'Edit Appointment';
+            document.getElementById('bookingSubmitBtn').innerText = 'Update Booking';
+            document.getElementById('editingBookingId').value = booking._id || '';
+            document.getElementById('originalSlotKey').value = JSON.stringify({
+                practitioner: booking.practitioner,
+                slot: booking.slot
+            });
+            document.getElementById('bookPractitioner').value = booking.practitioner;
+            document.getElementById('bookSlot').value = booking.slot;
+            document.getElementById('patientName').value = booking.name || '';
+            document.getElementById('patientPhone').value = booking.phone || '';
+            document.getElementById('visitType').value = booking.visitType || 'Physio Session';
+            document.getElementById('paymentMode').value = normalizePaymentMode(booking.paymentMode);
+            document.getElementById('bookingNotes').value = booking.notes || '';
+            document.getElementById('lowBedFlag').checked = Boolean(booking.lowBed);
+            document.getElementById('bookingModal').style.display = 'flex';
+            setTimeout(() => {
+                const nameInput = document.getElementById('patientName');
+                if (nameInput) nameInput.focus();
+            }, 100);
+        }
+
         function openBlockModal() { document.getElementById('blockModal').style.display = 'flex'; }
         function closeModal(id) {
             document.getElementById(id).style.display = 'none';
@@ -1137,39 +1247,113 @@
         async function handleBookSubmit(e) {
             e.preventDefault();
             const date = document.getElementById('datePicker').value;
+            const editingId = (document.getElementById('editingBookingId')?.value || '').trim();
+            const originalSlotRaw = document.getElementById('originalSlotKey')?.value || '';
+            let originalSlot = null;
+            if (originalSlotRaw) {
+                try { originalSlot = JSON.parse(originalSlotRaw); } catch (_) { originalSlot = null; }
+            }
+
             const practitioner = document.getElementById('bookPractitioner').value;
             const slot = document.getElementById('bookSlot').value;
-            const name = document.getElementById('patientName').value;
+            const name = document.getElementById('patientName').value.trim();
             const phone = sanitizePhoneNumber(document.getElementById('patientPhone').value);
             const visitType = document.getElementById('visitType')?.value || '';
             const paymentMode = normalizePaymentMode(document.getElementById('paymentMode')?.value || 'Cash');
             const notes = (document.getElementById('bookingNotes')?.value || '').trim();
             const lowBed = Boolean(document.getElementById('lowBedFlag')?.checked);
 
-            let createdBooking = null;
+            const payload = {
+                id: editingId || undefined,
+                _id: editingId || undefined,
+                practitioner,
+                slot,
+                name,
+                phone,
+                date,
+                visitType,
+                paymentMode,
+                notes,
+                lowBed
+            };
+
+            const isEditing = Boolean(editingId || originalSlot);
+            let savedBooking = null;
+
             try {
-                const res = await fetch(`${API_URL}/bookings`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ practitioner, slot, name, phone, date, visitType, paymentMode, notes, lowBed })
-                });
-                if (!res.ok) {
-                    const errText = await res.text();
-                    alert(`Could not save booking (${res.status}): ${errText || 'Check backend logs.'}`);
-                    return;
-                }
-                try {
-                    const data = await res.json();
-                    createdBooking = data?.booking || data || null;
-                } catch (_) {
-                    createdBooking = null;
+                if (isEditing) {
+                    const putRes = await fetch(`${API_URL}/bookings`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (putRes.status === 404 || putRes.status === 405) {
+                        const slotChanged = originalSlot && (
+                            originalSlot.practitioner.toLowerCase() !== practitioner.toLowerCase() ||
+                            cleanSlot(originalSlot.slot) !== cleanSlot(slot)
+                        );
+                        if (slotChanged) {
+                            await fetch(`${API_URL}/bookings`, {
+                                method: 'DELETE',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ practitioner: originalSlot.practitioner, slot: originalSlot.slot, date })
+                            });
+                        }
+                        const postRes = await fetch(`${API_URL}/bookings`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        if (!postRes.ok) {
+                            const errText = await postRes.text();
+                            alert(`Could not update booking (${postRes.status}): ${errText || 'Check backend logs.'}`);
+                            return;
+                        }
+                        try {
+                            const data = await postRes.json();
+                            savedBooking = data?.booking || data || null;
+                        } catch (_) { savedBooking = null; }
+                    } else if (!putRes.ok) {
+                        const errText = await putRes.text();
+                        alert(`Could not update booking (${putRes.status}): ${errText || 'Check backend logs.'}`);
+                        return;
+                    } else {
+                        try {
+                            const data = await putRes.json();
+                            savedBooking = data?.booking || data || null;
+                        } catch (_) { savedBooking = null; }
+                    }
+                } else {
+                    const res = await fetch(`${API_URL}/bookings`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!res.ok) {
+                        const errText = await res.text();
+                        alert(`Could not save booking (${res.status}): ${errText || 'Check backend logs.'}`);
+                        return;
+                    }
+                    try {
+                        const data = await res.json();
+                        savedBooking = data?.booking || data || null;
+                    } catch (_) { savedBooking = null; }
                 }
             } catch (err) {
                 alert(`Network error saving booking: ${err.message}`);
                 return;
             }
 
-            setLowBedBooking(createdBooking || { date, practitioner, slot }, lowBed, date, practitioner, slot);
+            if (isEditing && originalSlot) {
+                setLowBedBooking({ date, practitioner: originalSlot.practitioner, slot: originalSlot.slot }, false, date, originalSlot.practitioner, originalSlot.slot);
+                setBookingMetaOverride({ date, practitioner: originalSlot.practitioner, slot: originalSlot.slot }, null, date, originalSlot.practitioner, originalSlot.slot);
+            }
+
+            const targetBooking = savedBooking || { _id: editingId, date, practitioner, slot };
+            setLowBedBooking(targetBooking, lowBed, date, practitioner, slot);
+            setBookingMetaOverride(targetBooking, { name, phone, visitType, paymentMode, notes, lowBed }, date, practitioner, slot);
+
             closeModal('bookingModal');
             document.getElementById('bookingForm').reset();
             loadSchedule();
@@ -1207,6 +1391,7 @@
                 body: JSON.stringify({ practitioner, slot, date })
             });
             setLowBedBooking(existing || { date, practitioner, slot }, false, date, practitioner, slot);
+            setBookingMetaOverride(existing || { date, practitioner, slot }, null, date, practitioner, slot);
             loadSchedule();
         }
 
